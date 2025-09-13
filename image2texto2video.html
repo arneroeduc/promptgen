@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generador de Prompts de Video con IA — Mejorado</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-yaml.min.js"></script>
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: 'Inter', sans-serif; }
+    /* Subtle grid background */
+    .bg-grid {
+      background-image: linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+      background-size: 24px 24px, 24px 24px;
+      background-position: -1px -1px;
+    }
+    .loader { border-top-color: #6366f1; animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .focus-ring { outline: none; box-shadow: 0 0 0 2px rgb(17 24 39 / 0.6), 0 0 0 4px rgb(99 102 241 / 1); }
+    .lang-btn.active {
+        background-color: #4f46e5;
+        color: #ffffff;
+        cursor: default;
+    }
+    @media (prefers-reduced-motion: reduce) { .loader { animation: none; } }
+  </style>
+</head>
+<body class="bg-gray-950 bg-grid text-white min-h-screen p-4">
+  <main class="mx-auto w-full max-w-6xl">
+    <!-- Header -->
+    <header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex items-center gap-3">
+        <div class="h-10 w-10 rounded-xl bg-indigo-600/90 ring-1 ring-indigo-400/40 grid place-items-center">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7.5h13.5M3 12h9m-9 4.5h13.5M18 8.25l3 3-3 3" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight" data-translate="title">Generador de Prompts de Video con IA</h1>
+          <p class="text-sm text-gray-400" data-translate="description">Proporcione contexto visual e instrucciones textuales para generar un prompt detallado para un modelo de video con IA.</p>
+        </div>
+      </div>
+      <!-- Language Switcher -->
+      <div class="flex items-center gap-2 rounded-lg bg-gray-800 p-1" aria-label="Selector de idioma">
+        <button class="lang-btn rounded-md px-3 py-1 text-sm font-medium text-gray-400 transition hover:bg-gray-700 hover:text-white" data-lang="es">ES</button>
+        <button class="lang-btn rounded-md px-3 py-1 text-sm font-medium text-gray-400 transition hover:bg-gray-700 hover:text-white" data-lang="cat">CAT</button>
+        <button class="lang-btn rounded-md px-3 py-1 text-sm font-medium text-gray-400 transition hover:bg-gray-700 hover:text-white" data-lang="en">EN</button>
+      </div>
+    </header>
+
+    <section class="grid grid-cols-1 gap-6 md:grid-cols-2">
+      <!-- Inputs -->
+      <div class="rounded-2xl border border-white/5 bg-gray-900/70 p-6 shadow-2xl shadow-indigo-900/10">
+        <div class="mb-4 flex items-start gap-2">
+          <a href="https://raultorres-ia.github.io/apps/prompt_image/imagen_indicaciones.png" target="_blank" rel="noopener noreferrer" class="group inline-flex items-center gap-1 text-xs text-gray-400 hover:text-indigo-300">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/></svg>
+            <span data-translate="help_link">Ver imagen de ejemplo</span>
+          </a>
+        </div>
+
+        <!-- Upload -->
+        <label for="image_upload" class="mb-2 block text-sm font-medium text-gray-300" data-translate="upload_label">1. Subir Imagen</label>
+        <div id="image-drop-area" class="group relative grid place-items-center rounded-xl border-2 border-dashed border-gray-600 p-4 transition-colors hover:border-indigo-500" role="button" tabindex="0" aria-label="Área para arrastrar y soltar imagen">
+          <div class="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-br from-indigo-500/0 via-indigo-500/0 to-indigo-500/0 opacity-0 transition-opacity group-hover:opacity-10"></div>
+          <div class="text-center">
+            <div id="image-preview-container" class="relative mx-auto hidden h-48 w-full overflow-hidden rounded-lg ring-1 ring-white/10">
+              <img id="image-preview" alt="Vista previa de la imagen" class="h-full w-full object-cover" />
+              <button id="remove-image-btn" class="absolute right-2 top-2 rounded-full bg-black/60 p-1.5 text-white backdrop-blur hover:bg-black/80" type="button" aria-label="Quitar imagen">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div id="upload-prompt" class="flex items-center justify-center gap-2 text-sm text-gray-400">
+              <label for="image_upload" class="cursor-pointer rounded-md bg-gray-800 px-3 py-1 font-medium text-indigo-400 ring-1 ring-white/10 transition hover:text-indigo-300 focus-within:outline-none focus-within:ring-2 focus-within:ring-indigo-500">
+                <span data-translate="upload_button">Sube un archivo</span>
+                <input id="image_upload" name="image_upload" type="file" class="sr-only" accept="image/jpeg, image/png, image/gif, image/webp" />
+              </label>
+              <span data-translate="upload_drag">o arrastra y suelta</span>
+            </div>
+            <p id="upload-text" class="mt-1 text-xs text-gray-500" data-translate="upload_types">PNG, JPG, GIF, WEBP hasta 10MB</p>
+            <p class="mt-1 text-[11px] text-gray-500" data-translate="upload_hint">También puedes pegar una imagen desde el portapapeles (Ctrl/⌘+V).</p>
+          </div>
+        </div>
+
+        <!-- Text instructions -->
+        <div class="mt-6">
+          <label for="textual_instructions" class="mb-2 block text-sm font-medium text-gray-300" data-translate="instructions_label">2. Instrucciones Textuales (Opcional)</label>
+          <div class="relative">
+            <textarea id="textual_instructions" name="textual_instructions" rows="6" class="block w-full rounded-lg border border-gray-700 bg-gray-800/80 p-3 text-sm placeholder-gray-500 shadow-inner outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-600" data-translate="instructions_placeholder" placeholder="Añade detalles adicionales si lo deseas (ej: movimiento de cámara, acciones específicas...). Si se deja en blanco, el prompt se basará solo en la imagen."></textarea>
+            <div class="pointer-events-none absolute bottom-2 right-2 text-[11px] text-gray-500" id="char-counter">0</div>
+          </div>
+        </div>
+        
+        <!-- Style Selector -->
+        <div class="mt-6">
+            <label for="style_selector" class="mb-2 block text-sm font-medium text-gray-300" data-translate="style_label">3. Elige un Estilo (Opcional)</label>
+            <select id="style_selector" name="style_selector" class="block w-full rounded-lg border border-gray-700 bg-gray-800/80 p-3 text-sm placeholder-gray-500 shadow-inner outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-600">
+                <option value="none" data-translate="style_none">Ninguno / Por defecto</option>
+                <option value="cinematic" data-translate="style_cinematic">Cinematográfico</option>
+                <option value="photorealistic" data-translate="style_photorealistic">Fotorrealista</option>
+                <option value="anime" data-translate="style_anime">Anime / Dibujos Animados</option>
+                <option value="documentary" data-translate="style_documentary">Documental</option>
+                <option value="eerie" data-translate="style_eerie">Inquietante / Misterio</option>
+                <option value="vintage" data-translate="style_vintage">Vintage / Retro</option>
+            </select>
+        </div>
+
+        <!-- Actions -->
+        <div class="mt-6 grid grid-cols-3 gap-2">
+          <button id="generate-btn" class="col-span-3 inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-indigo-700 focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-gray-600">
+            <span id="btn-text" data-translate="generate_button">Generar Prompt</span>
+            <div id="loader" class="loader hidden h-5 w-5 rounded-full border-2 border-gray-300 border-t-2"></div>
+          </button>
+          <button id="clear-btn" class="inline-flex items-center justify-center rounded-lg border border-white/10 bg-gray-800 px-3 py-2 text-sm text-gray-200 transition hover:bg-gray-700 focus-visible:focus-ring" type="button">
+            <span data-translate="clear_button">Limpiar</span>
+          </button>
+          <button id="download-btn" class="inline-flex items-center justify-center rounded-lg border border-white/10 bg-gray-800 px-3 py-2 text-sm text-gray-200 transition hover:bg-gray-700 focus-visible:focus-ring" type="button" disabled>
+            <span data-translate="download_button">Descargar YAML</span>
+          </button>
+          <button id="paste-btn" class="inline-flex items-center justify-center rounded-lg border border-white/10 bg-gray-800 px-3 py-2 text-sm text-gray-200 transition hover:bg-gray-700 focus-visible:focus-ring" type="button">
+            <span data-translate="paste_button">Pegar imagen</span>
+          </button>
+        </div>
+
+      </div>
+
+      <!-- Output -->
+      <div class="relative rounded-2xl border border-white/5 bg-gray-900/70 p-6 shadow-2xl shadow-indigo-900/10">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-lg font-semibold text-gray-100" data-translate="output_title">Prompt Generado</h2>
+          <div class="flex items-center gap-3">
+            <!-- Prompt Type Switcher -->
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-gray-400" data-translate="prompt_type_with_image">Imagen adjunta</span>
+              <label for="prompt-type-toggle" class="relative inline-flex cursor-pointer items-center">
+                <input type="checkbox" id="prompt-type-toggle" class="peer sr-only" />
+                <div class="h-6 w-11 rounded-full bg-gray-600 transition peer-checked:bg-indigo-600 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-all peer-checked:after:translate-x-full"></div>
+              </label>
+              <span class="text-gray-400" data-translate="prompt_type_without_image">Sólo texto</span>
+            </div>
+
+            <button id="copy-btn" class="inline-flex items-center gap-2 rounded-md bg-gray-800 px-3 py-1.5 text-xs text-gray-300 ring-1 ring-white/10 transition hover:bg-gray-700 hover:text-white focus-visible:focus-ring" type="button">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              <span id="copy-text" data-translate="copy_button">Copiar</span>
+            </button>
+          </div>
+        </div>
+        <pre class="h-[420px] overflow-auto rounded-lg bg-black/60 p-3 text-sm ring-1 ring-white/10"><code id="output-prompt" class="language-yaml" data-translate="output_placeholder"># Tu prompt YAML generado aparecerá aquí...</code></pre>
+        <div id="error-message" class="mt-4 hidden rounded-lg border border-red-700 bg-red-900/60 p-3 text-sm text-red-200" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="mx-auto mt-6 max-w-6xl text-center text-xs text-gray-500">
+      <p><span data-translate="author_prefix">Aplicación hecha por</span> Raül Torres</p>
+      <p>
+        <a id="license-link" href="https://creativecommons.org/licenses/by-sa/4.0/deed.ca" target="_blank" rel="noopener noreferrer" class="underline hover:text-gray-400" data-translate="license_text">Esta obra está bajo una licencia Creative Commons BY-SA.</a>
+      </p>
+    </footer>
+  </main>
+
+  <script>
+    // --- Language and Translations ---
+    const translations = {
+      es: {
+        title: "PROMPT Imagen a Texto a Video",
+        description: "Proporcione contexto visual e instrucciones textuales para generar un prompt detallado para un modelo de video con IA.",
+        help_link: "Ver imagen de ejemplo",
+        upload_label: "1. Subir Imagen",
+        upload_button: "Sube un archivo",
+        upload_drag: "o arrastra y suelta",
+        upload_types: "PNG, JPG, GIF, WEBP hasta 10MB",
+        upload_hint: "También puedes pegar una imagen desde el portapapeles (Ctrl/⌘+V).",
+        instructions_label: "2. Instrucciones Textuales (Opcional)",
+        instructions_placeholder: "Añade detalles adicionales si lo deseas (ej: movimiento de cámara, acciones específicas...). Si se deja en blanco, el prompt se basará solo en la imagen.",
+        style_label: "3. Elige un Estilo (Opcional)",
+        style_none: "Ninguno / Por defecto",
+        style_cinematic: "Cinematográfico",
+        style_photorealistic: "Fotorrealista",
+        style_anime: "Anime / Dibujos Animados",
+        style_documentary: "Documental",
+        style_eerie: "Inquietante / Misterio",
+        style_vintage: "Vintage / Retro",
+        generate_button: "Generar Prompt",
+        clear_button: "Limpiar",
+        download_button: "Descargar YAML",
+        paste_button: "Pegar imagen",
+        output_title: "Prompt Generado",
+        copy_button: "Copiar",
+        copied: "¡Copiado!",
+        failed_copy: "Falló",
+        output_placeholder: "# Tu prompt YAML generado aparecerá aquí...",
+        author_prefix: "Aplicación hecha por",
+        license_text: "Esta obra está bajo una licencia Creative Commons BY-SA.",
+        prompt_type_with_image: "Imagen adjunta",
+        prompt_type_without_image: "Sólo texto",
+        error_invalid_file: "Por favor, sube una imagen válida (JPEG, PNG, GIF, WEBP).",
+        error_filesize: "El archivo supera 10MB.",
+        error_no_image: "Por favor, sube una imagen.",
+        status_generating: "Generando..."
+      },
+      cat: {
+        title: "PROMPT Imatge a Text a Vídeo",
+        description: "Proporcioneu context visual i instruccions textuals per a generar un prompt detallat per a un model de vídeo amb IA.",
+        help_link: "Veure imatge d'exemple",
+        upload_label: "1. Pujar Imatge",
+        upload_button: "Puja un fitxer",
+        upload_drag: "o arrossega i deixa anar",
+        upload_types: "PNG, JPG, GIF, WEBP fins a 10MB",
+        upload_hint: "També pots enganxar una imatge des del porta-retalls (Ctrl/⌘+V).",
+        instructions_label: "2. Instruccions Textuals (Opcional)",
+        instructions_placeholder: "Afegeix detalls addicionals si ho desitges (ex: moviment de càmera, accions específiques...). Si es deixa en blanc, el prompt es basarà només en la imatge.",
+        style_label: "3. Tria un Estil (Opcional)",
+        style_none: "Cap / Per defecte",
+        style_cinematic: "Cinematogràfic",
+        style_photorealistic: "Fotorealista",
+        style_anime: "Anime / Dibuixos Animats",
+        style_documentary: "Documental",
+        style_eerie: "Inquietant / Misteri",
+        style_vintage: "Vintage / Retro",
+        generate_button: "Generar Prompt",
+        clear_button: "Netejar",
+        download_button: "Descarregar YAML",
+        paste_button: "Enganxar imatge",
+        output_title: "Prompt Generat",
+        copy_button: "Copiar",
+        copied: "Copiat!",
+        failed_copy: "Ha fallat",
+        output_placeholder: "# El teu prompt YAML generat apareixerà aquí...",
+        author_prefix: "Aplicació feta per",
+        license_text: "Aquesta obra està sota una llicència Creative Commons BY-SA.",
+        prompt_type_with_image: "Imatge adjunta",
+        prompt_type_without_image: "Només text",
+        error_invalid_file: "Si us plau, puja una imatge vàlida (JPEG, PNG, GIF, WEBP).",
+        error_filesize: "El fitxer supera 10MB.",
+        error_no_image: "Si us plau, puja una imatge.",
+        status_generating: "Generant..."
+      },
+      en: {
+        title: "AI Video Prompt Generator",
+        description: "Provide visual context and text instructions to generate a detailed prompt for an AI video model.",
+        help_link: "See example image",
+        upload_label: "1. Upload Image",
+        upload_button: "Upload a file",
+        upload_drag: "or drag and drop",
+        upload_types: "PNG, JPG, GIF, WEBP up to 10MB",
+        upload_hint: "You can also paste an image from the clipboard (Ctrl/⌘+V).",
+        instructions_label: "2. Textual Instructions (Optional)",
+        instructions_placeholder: "Add extra details if you wish (e.g., camera movement, specific actions...). If left blank, the prompt will be based only on the image.",
+        style_label: "3. Choose a Style (Optional)",
+        style_none: "None / Default",
+        style_cinematic: "Cinematic",
+        style_photorealistic: "Photorealistic",
+        style_anime: "Anime / Cartoon",
+        style_documentary: "Documentary",
+        style_eerie: "Eerie / Mystery",
+        style_vintage: "Vintage / Retro",
+        generate_button: "Generate Prompt",
+        clear_button: "Clear",
+        download_button: "Download YAML",
+        paste_button: "Paste Image",
+        output_title: "Generated Prompt",
+        copy_button: "Copy",
+        copied: "Copied!",
+        failed_copy: "Failed",
+        output_placeholder: "# Your generated YAML prompt will appear here...",
+        author_prefix: "Application made by",
+        license_text: "This work is licensed under a Creative Commons BY-SA license.",
+        prompt_type_with_image: "Image Attached",
+        prompt_type_without_image: "Text Only",
+        error_invalid_file: "Please upload a valid image (JPEG, PNG, GIF, WEBP).",
+        error_filesize: "File exceeds 10MB.",
+        error_no_image: "Please upload an image.",
+        status_generating: "Generating..."
+      }
+    };
+
+    const langButtons = document.querySelectorAll('.lang-btn');
+    let currentLang = localStorage.getItem('lang') || 'es';
+
+    const setLanguage = (lang) => {
+      currentLang = lang;
+      localStorage.setItem('lang', lang);
+      document.documentElement.lang = lang;
+      
+      document.querySelectorAll('[data-translate]').forEach(el => {
+        const key = el.getAttribute('data-translate');
+        if (translations[lang][key]) {
+          if (el.tagName === 'TEXTAREA' && el.hasAttribute('placeholder')) {
+            el.placeholder = translations[lang][key];
+          } else {
+            el.textContent = translations[lang][key];
+          }
+        }
+      });
+
+      langButtons.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.lang === lang);
+      });
+    };
+
+    langButtons.forEach(btn => {
+        btn.addEventListener('click', () => setLanguage(btn.dataset.lang));
+    });
+    
+    setLanguage(currentLang);
+
+    // --- DOM Elements ---
+    const imageUploadInput = document.getElementById('image_upload');
+    const imageDropArea = document.getElementById('image-drop-area');
+    const imagePreview = document.getElementById('image-preview');
+    const imagePreviewContainer = document.getElementById('image-preview-container');
+    const uploadPrompt = document.getElementById('upload-prompt');
+    const uploadText = document.getElementById('upload-text');
+    const removeImageBtn = document.getElementById('remove-image-btn');
+    const textInstructionsInput = document.getElementById('textual_instructions');
+    const styleSelector = document.getElementById('style_selector');
+    const generateBtn = document.getElementById('generate-btn');
+    const outputPrompt = document.getElementById('output-prompt');
+    const copyBtn = document.getElementById('copy-btn');
+    const copyText = document.getElementById('copy-text');
+    const loader = document.getElementById('loader');
+    const btnText = document.getElementById('btn-text');
+    const errorMessage = document.getElementById('error-message');
+    const promptTypeToggle = document.getElementById('prompt-type-toggle');
+    const clearBtn = document.getElementById('clear-btn');
+    const downloadBtn = document.getElementById('download-btn');
+    const pasteBtn = document.getElementById('paste-btn');
+    const charCounter = document.getElementById('char-counter');
+
+    let base64ImageData = null;
+    let promptType = localStorage.getItem('promptType') || 'with-image'; // 'with-image' or 'without-image'
+
+    const setPromptTypeUI = () => {
+      const checked = promptType === 'without-image';
+      promptTypeToggle.checked = checked;
+    };
+    setPromptTypeUI();
+
+    promptTypeToggle.addEventListener('change', (e) => {
+      promptType = e.target.checked ? 'without-image' : 'with-image';
+      localStorage.setItem('promptType', promptType);
+    });
+
+    // Restore persisted fields
+    const savedText = localStorage.getItem('textInstructions');
+    if (savedText) textInstructionsInput.value = savedText;
+    const savedStyle = localStorage.getItem('selectedStyle');
+    if (savedStyle) styleSelector.value = savedStyle;
+    const savedOutput = localStorage.getItem('outputPrompt');
+    if (savedOutput) {
+      outputPrompt.textContent = savedOutput;
+      Prism.highlightElement(outputPrompt);
+      downloadBtn.disabled = savedOutput.trim().length === 0 || savedOutput.startsWith('# ');
+    }
+
+    // Event listeners for saving state
+    textInstructionsInput.addEventListener('input', () => {
+        charCounter.textContent = textInstructionsInput.value.length;
+        localStorage.setItem('textInstructions', textInstructionsInput.value);
+    });
+    styleSelector.addEventListener('change', () => {
+        localStorage.setItem('selectedStyle', styleSelector.value);
+    });
+    charCounter.textContent = textInstructionsInput.value.length;
+
+
+    // --- Image Handling ---
+    const MAX_SIZE = 10 * 1024 * 1024; // 10MB
+
+    const isValidImageType = (file) => file && /^image\/(jpeg|png|gif|webp)$/i.test(file.type);
+
+    const handleFileSelect = (file) => {
+      if (!file) return;
+      if (!isValidImageType(file)) {
+        showError(translations[currentLang].error_invalid_file);
+        resetImageUploader();
+        return;
+      }
+      if (file.size > MAX_SIZE) {
+        showError(translations[currentLang].error_filesize);
+        resetImageUploader();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        base64ImageData = e.target.result.split(',')[1];
+        imagePreview.src = e.target.result;
+        imagePreviewContainer.classList.remove('hidden');
+        uploadPrompt.classList.add('hidden');
+        uploadText.classList.add('hidden');
+        errorMessage.classList.add('hidden');
+      };
+      reader.readAsDataURL(file);
+    };
+
+    const resetImageUploader = () => {
+      base64ImageData = null;
+      imageUploadInput.value = '';
+      imagePreview.src = '';
+      imagePreviewContainer.classList.add('hidden');
+      uploadPrompt.classList.remove('hidden');
+      uploadText.classList.remove('hidden');
+    };
+
+    imageUploadInput.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
+    removeImageBtn.addEventListener('click', resetImageUploader);
+
+    // Drag & drop
+    ['dragover','dragleave','drop'].forEach(evt => imageDropArea.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); }));
+    imageDropArea.addEventListener('dragover', () => imageDropArea.classList.add('border-indigo-500'));
+    imageDropArea.addEventListener('dragleave', () => imageDropArea.classList.remove('border-indigo-500'));
+    imageDropArea.addEventListener('drop', (e) => {
+      imageDropArea.classList.remove('border-indigo-500');
+      const files = e.dataTransfer.files;
+      if (files && files.length > 0) handleFileSelect(files[0]);
+    });
+
+    // Paste image support
+    document.addEventListener('paste', (event) => {
+      const items = event.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          handleFileSelect(item.getAsFile());
+          break;
+        }
+      }
+    });
+    pasteBtn.addEventListener('click', () => {
+      // Inform the user to use system shortcut
+      showError('👉 ' + (currentLang === 'es' ? 'Pulsa Ctrl/⌘+V para pegar una imagen.' : 'Prem Ctrl/⌘+V per enganxar una imatge.'));
+      setTimeout(() => errorMessage.classList.add('hidden'), 2500);
+    });
+
+    // Keyboard accessibility: Enter triggers upload button, Esc clears image
+    imageDropArea.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') imageUploadInput.click();
+      if (e.key === 'Escape') resetImageUploader();
+    });
+
+    // --- API Call and Prompt Generation ---
+    const setLoading = (isLoading) => {
+      generateBtn.disabled = isLoading;
+      btnText.classList.toggle('hidden', isLoading);
+      loader.classList.toggle('hidden', !isLoading);
+      if (isLoading) {
+        btnText.textContent = translations[currentLang].status_generating;
+      } else {
+        btnText.textContent = translations[currentLang].generate_button;
+      }
+      errorMessage.classList.add('hidden');
+    };
+
+    const showError = (message) => {
+      errorMessage.textContent = `Error: ${message}`;
+      errorMessage.classList.remove('hidden');
+    };
+
+    const cleanYaml = (text) => {
+      if (!text) return '';
+      // Remove fenced code blocks if present
+      return text.replace(/```[a-zA-Z]*\n?|```/g, '').trim();
+    };
+
+    const generatePrompt = async () => {
+      const textInstructions = textInstructionsInput.value || '';
+      const selectedStyle = styleSelector.value;
+
+      if (!base64ImageData) {
+        showError(translations[currentLang].error_no_image);
+        return;
+      }
+
+      setLoading(true);
+      outputPrompt.textContent = '# ' + (currentLang === 'es' ? 'Generando...' : 'Generant...');
+      Prism.highlightElement(outputPrompt);
+
+      let styleInstruction = '';
+      if (selectedStyle !== 'none') {
+          styleInstruction = ` The desired visual style for the video is **${selectedStyle}**. Incorporate this style into your description and action sequence.`;
+      }
+
+      let instructionForModel;
+      if (textInstructions.trim() === '') {
+        instructionForModel = `Analyze the attached image and generate a creative and detailed video prompt based solely on its visual content. Infer potential actions and movements from the image itself.${styleInstruction}`;
+      } else {
+        instructionForModel = `Analyze the attached image and the following textual instructions to create a detailed video prompt.\n\n**User's Textual Instructions:**\n\`\`\`\n${textInstructions}\n\`\`\`\n${styleInstruction}`;
+      }
+
+      const masterPromptWithImage = `
+You are an expert prompt engineer for an Image-to-Video AI model. Your task is to break down a scene from an image and optional text into a sequence of simple, structured instructions in YAML format.
+${instructionForModel}
+**Synthesize the final prompt:** Combine your analysis into a single, structured YAML output. The YAML must be a valid list. The language of the generated values MUST be English.
+**Output Requirements:**
+- The output must be a valid YAML list of actions. All string values for 'element', 'action', and 'direction' must be in English.
+- IMPORTANT: If the user provides dialogue in the textual instructions (e.g., a character speaking), you must NOT translate this dialogue. It must remain in the original language provided by the user.
+- Each item in the list represents a distinct element's animation.
+- Only output the YAML code block. Do not include any other text or explanation.
+**YAML Structure Example (in English):**
+- element: "A group of cows"
+  action: "escapes the farm"
+  direction: "towards the bottom right"
+  position:
+    start: "behind the barn"
+    end: "off-screen, bottom right"`;
+
+      const masterPromptWithoutImage = `
+You are an expert prompt engineer for a Text-to-Video AI model. Your task is to create a highly detailed, descriptive prompt based on an analysis of an image and optional user text. The final prompt should enable an AI to generate the video WITHOUT seeing the original image.
+${instructionForModel}
+**Synthesize a detailed prompt:** Combine the visual analysis and text instructions into a single, structured YAML output. The language of the generated values MUST be English.
+**Output Requirements:**
+- The output must be a valid YAML. All string values must be in English.
+- IMPORTANT: If the user provides dialogue in the textual instructions (e.g., a character speaking), you must NOT translate this dialogue. It must remain in the original language provided by the user.
+- It MUST start with a 'scene_description' section that paints a complete picture of the static scene.
+- The 'visual_style' field should reflect the requested style, if any, and also describe the image's inherent style.
+- It MUST be followed by an 'actions_sequence' list that animates the scene.
+- Only output the YAML code block.
+**YAML Structure Example (in English):**
+scene_description:
+  title: "A sunset on the farm"
+  visual_style: "Cinematic, photorealistic, with warm colors and long shadows."
+  lighting: "Golden hour sunset light coming from the left."
+  setting: "A rustic farm with a red wooden barn and white fences. The field is green and hilly."
+  elements:
+    - "A young boy, about 10 years old, wearing denim overalls and a plaid shirt."
+    - "A group of five black and white cows."
+actions_sequence:
+  - element: "The cows"
+    action: "walk slowly and escape the farm"
+    direction: "to the right"
+    position:
+      start: "behind the barn"
+      end: "off-screen"`;
+
+      const masterPrompt = promptType === 'with-image' ? masterPromptWithImage : masterPromptWithoutImage;
+
+      const payload = {
+        contents: [{
+          role: "user",
+          parts: [
+            { text: masterPrompt },
+            { inlineData: { mimeType: "image/png", data: base64ImageData } }
+          ]
+        }]
+      };
+
+      const apiKey = ""; // API key will be injected by the environment
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+      try {
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          let errorData = {};
+          try { errorData = await response.json(); } catch (_) {}
+          throw new Error(errorData.error?.message || `HTTP error! status: ${response.status}`);
+        }
+
+        const result = await response.json();
+        const parts = result?.candidates?.[0]?.content?.parts || [];
+        const generatedText = parts.map(p => p.text).filter(Boolean).join('\n');
+
+        if (generatedText) {
+          const cleanedYaml = cleanYaml(generatedText);
+          outputPrompt.textContent = cleanedYaml || generatedText;
+          Prism.highlightElement(outputPrompt);
+          localStorage.setItem('outputPrompt', outputPrompt.textContent);
+          downloadBtn.disabled = outputPrompt.textContent.trim().length === 0 || outputPrompt.textContent.startsWith('# ');
+        } else {
+          let reason = "No content in response.";
+          if (result?.promptFeedback?.blockReason) {
+            reason = (currentLang === 'es' ? 'Solicitud bloqueada: ' : 'Sol·licitud bloquejada: ') + result.promptFeedback.blockReason + '.';
+          }
+          throw new Error((currentLang === 'es' ? 'El modelo no devolvió un prompt válido. ' : 'El model no va retornar un prompt vàlid. ') + reason);
+        }
+
+      } catch (error) {
+        console.error('API Call Failed:', error);
+        showError(error.message);
+        const fallback = currentLang === 'es' ? '# La generación falló. Por favor, inténtalo de nuevo.' : '# La generació ha fallat. Si us plau, prova-ho de nou.';
+        outputPrompt.textContent = fallback;
+        Prism.highlightElement(outputPrompt);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    generateBtn.addEventListener('click', generatePrompt);
+
+    // Allow Cmd/Ctrl+Enter to generate
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'enter') {
+        generateBtn.click();
+      }
+    });
+
+    // Copy to Clipboard (modern + fallback)
+    copyBtn.addEventListener('click', async () => {
+      const textToCopy = outputPrompt.textContent || '';
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(textToCopy);
+        } else {
+          const temp = document.createElement('textarea');
+          temp.value = textToCopy; document.body.appendChild(temp); temp.select(); document.execCommand('copy'); document.body.removeChild(temp);
+        }
+        copyText.textContent = translations[currentLang].copied;
+      } catch (err) {
+        console.error('Failed to copy text:', err);
+        copyText.textContent = translations[currentLang].failed_copy;
+      } finally {
+        setTimeout(() => { copyText.textContent = translations[currentLang].copy_button; }, 1600);
+      }
+    });
+
+    // Clear
+    clearBtn.addEventListener('click', () => {
+      resetImageUploader();
+      textInstructionsInput.value = '';
+      styleSelector.value = 'none';
+      outputPrompt.textContent = translations[currentLang].output_placeholder;
+      Prism.highlightElement(outputPrompt);
+      localStorage.removeItem('textInstructions');
+      localStorage.removeItem('selectedStyle');
+      localStorage.removeItem('outputPrompt');
+      downloadBtn.disabled = true;
+      charCounter.textContent = '0';
+    });
+
+    // Download YAML
+    downloadBtn.addEventListener('click', () => {
+      const text = outputPrompt.textContent || '';
+      if (!text || text.startsWith('# ')) return;
+      const blob = new Blob([text], { type: 'text/yaml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'prompt.yaml'; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+  </script>
+</body>
+</html>

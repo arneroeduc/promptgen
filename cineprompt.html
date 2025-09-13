@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CinePrompt: Asistente de Dirección IA — Mejorado</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lexend+Deca:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #020617;       /* slate-950 */
+      --panel: #0b1220;     /* near slate-900 but cleaner */
+      --panel-2: #0f172a;   /* slate-900 */
+      --border: #1f2937;   /* slate-800 */
+      --muted: #94a3b8;     /* slate-400 */
+      --muted-2: #64748b;   /* slate-500 */
+      --text: #cbd5e1;     /* slate-300 */
+      --text-weak: #9aa7bd;  /* custom */
+      --ring: #f59e0b;     /* amber-500 */
+      --ring-2: #22d3ee;     /* cyan-400 */
+      --ok: #10b981;       /* emerald-500 */
+      --code: #34d399;     /* emerald-400 */
+      --surface: rgba(2,6,23,0.6);
+    }
+
+    body { font-family: 'Inter', sans-serif; background: radial-gradient(1200px 800px at 10% -10%, rgba(251,191,36,0.06), transparent 60%), radial-gradient(900px 600px at 110% 10%, rgba(56,189,248,0.06), transparent 60%), var(--bg); color: var(--text); }
+    .font-display { font-family: 'Lexend Deca', sans-serif; }
+
+    /* ---- Cards / surfaces ---- */
+    .card { background: linear-gradient(180deg, rgba(15,23,42,0.88), rgba(11,18,32,0.88)); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; box-shadow: 0 10px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.02); }
+    @media (min-width: 640px){ .card{ padding: 1.5rem; } }
+
+    /* ---- Inputs (no @apply: compatible con CDN) ---- */
+    .form-input, .form-textarea, .form-select { width: 100%; background-color: var(--panel-2); border: 1px solid #334155; border-radius: 10px; padding: 0.625rem 0.75rem; color: #e5e7eb; outline: none; transition: box-shadow .2s ease, border-color .2s ease, background-color .2s ease, color .2s ease; }
+    .form-input::placeholder, .form-textarea::placeholder { color: var(--muted-2); }
+    .form-input:focus, .form-textarea:focus, .form-select:focus { border-color: var(--ring); box-shadow: 0 0 0 3px rgba(245,158,11,0.25); background-color: #f8fafc; color: #000; }
+    /* Mantener texto negro cuando hay contenido (igual al comportamiento anterior) */
+    .form-input.has-content, .form-textarea.has-content, .form-select.has-content { color: #000; background-color: #f8fafc; border-color: #e2e8f0; }
+    .form-label { display:block; font-size: .875rem; font-weight: 600; color: var(--text-weak); margin-bottom: .25rem; }
+    .help-text { font-size: .75rem; color: var(--muted-2); margin-bottom: .5rem; }
+
+    /* ---- Select arrow + placeholder tint ---- */
+    .form-select { appearance: none; background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2394a3b8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e"); background-position: right .65rem center; background-repeat: no-repeat; background-size: 1.25em 1.25em; padding-right: 2.25rem; }
+    .form-select.placeholder-shown { color: var(--muted-2); }
+    .form-select:focus, .form-select.has-content { background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%23000000' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e"); }
+    .form-select option { background: #f8fafc; color: #000; padding: 8px; }
+
+    /* ---- Buttons ---- */
+    .btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .75rem 1.25rem; border-radius: 12px; font-weight: 800; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease, background .2s ease, color .2s ease; box-shadow: 0 6px 16px rgba(0,0,0,0.35); cursor: pointer; }
+    .btn:disabled { opacity: .75; cursor: not-allowed; filter: grayscale(.15); }
+    .btn:active { transform: translateY(1px) scale(.99); }
+    .btn-primary { color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(90deg, #fbbf24, #d97706); border: 2px solid #f59e0b; }
+    .btn-primary:hover { border-color: #f59e0b; filter: saturate(1.1) brightness(1.02); }
+    .btn-secondary { background: #475569; color: #e2e8f0; border: 2px solid #475569; }
+    .btn-secondary:hover { background:#64748b; border-color: #64748b; }
+    .btn-ai { background-image: linear-gradient(90deg, #38bdf8, #22d3ee); color: #fff; }
+    .btn-ai:hover { filter: saturate(1.05) brightness(1.02); }
+
+    /* ---- Lang toggle ---- */
+    .lang-btn { padding: .25rem .65rem; font-weight: 700; font-size: .875rem; border-radius: .5rem; background: #334155; color: #cbd5e1; border: 1px solid transparent; }
+    .lang-btn:hover { background:#475569; }
+    .lang-btn.active { background: #f59e0b; color: #0f172a; border-color: #f59e0b; }
+
+    /* ---- FAQ ---- */
+    .faq-details summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+    .faq-details summary::-webkit-details-marker { display: none; }
+    .faq-arrow { transition: transform .2s ease; }
+    .faq-details[open] .faq-arrow { transform: rotate(90deg); }
+    .faq-content strong { color: #fbbf24; font-weight: 700; }
+
+    /* ---- Loader ---- */
+    .loader { border: 2px solid #f3f3f3; border-top: 2px solid var(--ring); border-radius: 9999px; width: 16px; height: 16px; animation: spin 1s linear infinite; display:inline-block; margin-left: 8px; }
+    .loader-ai { border-top-color: var(--ring-2); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Reduced motion respect */
+    @media (prefers-reduced-motion: reduce) {
+      .btn, .faq-arrow { transition: none; }
+    }
+
+    /* Code output styling */
+    #json-output { white-space: pre-wrap; word-wrap: break-word; color: var(--code); }
+
+    /* Sticky bottom actions on mobile */
+    @media (max-width: 767px){
+      .actions-sticky { position: sticky; bottom: 0; background: linear-gradient(180deg, rgba(2,6,23,0), rgba(2,6,23,0.9) 20%, rgba(2,6,23,0.95)); padding-top: .75rem; backdrop-filter: blur(6px); }
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 sm:p-6 lg:p-8">
+  <div class="max-w-4xl mx-auto">
+    <!-- Topbar: Language -->
+    <div class="flex justify-end mb-4">
+      <div class="flex gap-2">
+        <button id="lang-es" class="lang-btn" title="Español (ES)">ES</button>
+        <button id="lang-cat" class="lang-btn" title="Català (CAT)">CAT</button>
+        <button id="lang-en" class="lang-btn" title="English (EN)">EN</button>
+      </div>
+    </div>
+
+    <!-- Header -->
+    <header class="text-center mb-10">
+      <h1 class="font-display text-4xl sm:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-amber-600 tracking-tight" data-lang="main-title">CinePrompt: Asistente de Dirección IA</h1>
+      <p class="mt-3 text-lg text-slate-400" data-lang="main-subtitle">Construye prompts de calidad profesional para tus creaciones de vídeo con IA.</p>
+    </header>
+
+    <main class="space-y-6">
+      <!-- IA Assistant -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-ai-assistant">Asistente de Dirección IA</h2>
+        <label for="ai-description" class="form-label" data-lang="label-ai-desc">Describe brevemente la escena que quieres crear</label>
+        <p class="help-text" data-lang="help-ai-desc">La IA interpretará tu idea y rellenará el formulario por ti. Este campo es opcional.</p>
+        <textarea id="ai-description" rows="4" class="form-textarea mb-4" placeholder="Ej: Un astronauta solitario contempla la Tierra desde la ventana de su nave espacial, con una expresión melancólica." data-lang="placeholder-ai-desc"></textarea>
+        <button id="ai-generate-btn" class="btn btn-secondary w-full" aria-live="polite"><span data-lang="btn-ai-generate">Crear Escena con IA</span></button>
+      </section>
+
+      <!-- FAQ -->
+      <section class="card">
+        <details class="faq-details">
+          <summary>
+            <h2 class="text-xl font-display font-bold text-amber-400" data-lang="faq-main-title">FAQ de Lenguaje Cinematográfico 🎥</h2>
+            <svg class="faq-arrow w-6 h-6 text-amber-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+          </summary>
+          <div class="faq-content mt-4 pt-4 border-t border-slate-700 space-y-6">
+            <p data-lang="faq-intro">Esta guía explica los conceptos de cine que se usan en tu aplicación para construir prompts detallados.</p>
+            <!-- Angles -->
+            <div>
+              <h3 class="text-lg font-semibold text-amber-400" data-lang="faq-h-angles">Ángulos de Cámara</h3>
+              <p class="text-sm text-slate-400" data-lang="faq-p-angles">La angulación define la posición y altura de la cámara respecto al sujeto, influyendo en la percepción que tiene el espectador sobre él.</p>
+              <div class="mt-2 space-y-3 pl-4 border-l-2 border-slate-700 text-sm">
+                <p><strong data-lang="faq-q-eyelevel">¿Qué es un plano a nivel de los ojos (Eye-level shot)?</strong><br><span data-lang="faq-a-eyelevel">Es el ángulo más neutro y común. La cámara se sitúa a la altura de los ojos del sujeto, creando una conexión directa y una sensación de igualdad con el espectador.</span></p>
+                <p><strong data-lang="faq-q-highangle">¿Qué es un ángulo alto o picado (High-angle shot)?</strong><br><span data-lang="faq-a-highangle">La cámara se coloca por encima del sujeto y mira hacia abajo. Este ángulo hace que el sujeto parezca más pequeño, vulnerable, débil o insignificante.</span></p>
+                <p><strong data-lang="faq-q-lowangle">¿Qué es un ángulo bajo o contrapicado (Low-angle shot)?</strong><br><span data-lang="faq-a-lowangle">Es lo opuesto al picado. La cámara se sitúa por debajo del sujeto y mira hacia arriba, haciéndolo parecer más grande, poderoso, heroico o amenazante.</span></p>
+                <p><strong data-lang="faq-q-overhead">¿Qué es un plano cenital (Overhead shot / Bird's-eye view)?</strong><br><span data-lang="faq-a-overhead">Un ángulo extremo donde la cámara está directamente sobre el sujeto (a 90 grados). Se usa para mostrar patrones, localizaciones de forma omnisciente o para crear una sensación de destino o fatalidad.</span></p>
+                <p><strong data-lang="faq-q-wormseye">¿Qué es una vista de gusano (Worm's-eye view)?</strong><br><span data-lang="faq-a-wormseye">Un contrapicado extremo, como si la cámara estuviera en el suelo mirando hacia arriba. Magnifica la altura y el poder del sujeto de forma dramática.</span></p>
+                <p><strong data-lang="faq-q-dutch">¿Qué es un plano holandés (Dutch angle)?</strong><br><span data-lang="faq-a-dutch">La cámara está inclinada sobre su eje horizontal. Produce una imagen torcida que transmite inestabilidad, tensión, locura o desorientación.</span></p>
+                <p><strong data-lang="faq-q-ots">¿Qué es un plano sobre el hombro (Over-the-shoulder shot)?</strong><br><span data-lang="faq-a-ots">Se usa comúnmente en diálogos. La cámara se posiciona detrás de un personaje, mostrando parte de su hombro y cabeza, mientras enfoca al otro interlocutor. Ayuda a conectar a los dos personajes en la escena.</span></p>
+              </div>
+            </div>
+            <!-- Shot Types -->
+            <div>
+              <h3 class="text-lg font-semibold text-amber-400" data-lang="faq-h-shottype">Tipo de Plano</h3>
+              <p class="text-sm text-slate-400" data-lang="faq-p-shottype">El tipo de plano se refiere al encuadre o a la cantidad de espacio que el sujeto ocupa en la pantalla. Determina la cercanía del espectador con la acción.</p>
+              <div class="mt-2 space-y-3 pl-4 border-l-2 border-slate-700 text-sm">
+                <p><strong data-lang="faq-q-els">¿Qué es un Plano General Extremo (Extreme long shot)?</strong><br><span data-lang="faq-a-els">Muestra un paisaje o un escenario muy amplio. El sujeto, si lo hay, es apenas visible. Sirve para establecer la ubicación y la escala.</span></p>
+                <p><strong data-lang="faq-q-as">¿Qué es un Plano Americano (American shot / Cowboy shot)?</strong><br><span data-lang="faq-a-as">Encuadra a los personajes desde la cabeza hasta justo por encima o por debajo de las rodillas. Se popularizó en los westerns para poder mostrar las pistolas de los vaqueros.</span></p>
+                <p><strong data-lang="faq-q-ms">¿Qué es un Plano Medio (Medium shot)?</strong><br><span data-lang="faq-a-ms">Muestra al sujeto aproximadamente de cintura para arriba. Es ideal para mostrar lenguaje corporal en conversaciones sin perder la expresión facial.</span></p>
+                <p><strong data-lang="faq-q-cu">¿Qué es un Primer Plano (Close-up)?</strong><br><span data-lang="faq-a-cu">Se centra en el rostro del sujeto (o en un objeto con el mismo nivel de detalle). Es un plano muy íntimo que magnifica las emociones y reacciones.</span></p>
+                <p><strong data-lang="faq-q-ecu">¿Qué es un Plano Detalle (Extreme close-up)?</strong><br><span data-lang="faq-a-ecu">Encuadra una parte muy pequeña del sujeto, como los ojos, la boca o un detalle de un objeto. Crea un gran énfasis, tensión o revela información clave.</span></p>
+              </div>
+            </div>
+            <!-- Lenses -->
+            <div>
+              <h3 class="text-lg font-semibold text-amber-400" data-lang="faq-h-lens">Lentes y Efectos Ópticos</h3>
+              <p class="text-sm text-slate-400" data-lang="faq-p-lens">La elección de la lente y los efectos de enfoque alteran la perspectiva, la profundidad y el ambiente de la imagen.</p>
+              <div class="mt-2 space-y-3 pl-4 border-l-2 border-slate-700 text-sm">
+                <p><strong data-lang="faq-q-widevstele">¿Lente Gran Angular vs. Teleobjetivo?</strong><br><span data-lang="faq-a-widevstele"><strong>Gran Angular:</strong> Captura un campo de visión muy amplio, exagerando la profundidad y la distancia entre objetos. Puede distorsionar las líneas en los bordes.<br><strong>Teleobjetivo:</strong> Comprime el espacio, haciendo que los objetos lejanos parezcan más cercanos entre sí. Aísla al sujeto del fondo y tiene una profundidad de campo reducida.</span></p>
+                <p><strong data-lang="faq-q-bokeh">¿Qué es el efecto Bokeh?</strong><br><span data-lang="faq-a-bokeh">Es la calidad estética del desenfoque en las partes de la imagen que están fuera de foco. Un bokeh suave y pronunciado es visualmente agradable y ayuda a que el sujeto enfocado destaque mucho más.</span></p>
+                <p><strong data-lang="faq-q-dof">¿Poca Profundidad de Campo vs. Enfoque Profundo (Deep Focus)?</strong><br><span data-lang="faq-a-dof"><strong>Poca Profundidad de Campo (Shallow Depth of Field):</strong> Solo una pequeña parte de la imagen está nítida y enfocada, mientras que el resto (el fondo y/o el primer plano) está muy desenfocado. Ayuda a aislar al sujeto.<br><strong>Enfoque Profundo (Deep Focus):</strong> Casi toda la imagen, desde el primer plano hasta el fondo, está nítida y enfocada. Permite al espectador ver múltiples capas de acción o detalle simultáneamente.</span></p>
+                <p><strong data-lang="faq-q-rack">¿Qué es un Rack Focus?</strong><br><span data-lang="faq-a-rack">Es el cambio del punto de enfoque de un sujeto a otro dentro del mismo plano sin cortar. Se usa para dirigir la atención del espectador de un punto de interés a otro.</span></p>
+                <p><strong data-lang="faq-q-flare">¿Qué es un Destello de Lente (Lens Flare)?</strong><br><span data-lang="faq-a-flare">Es el efecto que se produce cuando una fuente de luz brillante incide directamente en la lente de la cámara, creando artefactos como halos o destellos. Puede usarse para dar un toque realista, onírico o de ciencia ficción.</span></p>
+              </div>
+            </div>
+            <!-- Movement -->
+            <div>
+              <h3 class="text-lg font-semibold text-amber-400" data-lang="faq-h-movement">Movimientos de Cámara</h3>
+              <p class="text-sm text-slate-400" data-lang="faq-p-movement">El movimiento añade dinamismo, guía la mirada del espectador y puede revelar información o seguir la acción.</p>
+              <div class="mt-2 space-y-3 pl-4 border-l-2 border-slate-700 text-sm">
+                <p><strong data-lang="faq-q-pan">¿Qué es una Panorámica (Pan shot)?</strong><br><span data-lang="faq-a-pan">La cámara gira sobre su propio eje horizontalmente (de izquierda a derecha o viceversa) sin desplazarse. Se usa para seguir a un sujeto o para explorar un escenario.</span></p>
+                <p><strong data-lang="faq-q-tilt">¿Qué es un Tilt?</strong><br><span data-lang="faq-a-tilt">La cámara gira sobre su propio eje verticalmente (de arriba abajo o viceversa). Sirve para revelar algo (como la altura de un edificio) o para inspeccionar a un personaje.</span></p>
+                <p><strong data-lang="faq-q-dolly">¿Qué es un Travelling (Dolly shot)?</strong><br><span data-lang="faq-a-dolly">La cámara se desplaza físicamente por el espacio, ya sea hacia adelante, hacia atrás o lateralmente. Se monta sobre un dolly (un carro con ruedas) o un estabilizador. A diferencia del zoom, el travelling cambia la perspectiva y la relación espacial entre los objetos.</span></p>
+                <p><strong data-lang="faq-q-tracking">¿Qué es un Plano de Seguimiento (Tracking shot)?</strong><br><span data-lang="faq-a-tracking">Es un tipo de travelling que se mueve junto al sujeto, siguiéndolo en su desplazamiento.</span></p>
+                <p><strong data-lang="faq-q-handheld">¿Qué es la Cámara en Mano (Handheld)?</strong><br><span data-lang="faq-a-handheld">El operador sostiene la cámara directamente, sin trípode ni estabilizador. El resultado es una imagen inestable y temblorosa que transmite urgencia, realismo, caos o un punto de vista subjetivo.</span></p>
+              </div>
+            </div>
+            <!-- Lighting -->
+            <div>
+              <h3 class="text-lg font-semibold text-amber-400" data-lang="faq-h-lighting">Iluminación 💡</h3>
+              <p class="text-sm text-slate-400" data-lang="faq-p-lighting">La iluminación es fundamental para crear atmósfera, definir volúmenes, dirigir la atención y transmitir emociones.</p>
+              <div class="mt-2 space-y-3 pl-4 border-l-2 border-slate-700 text-sm">
+                <p><strong data-lang="faq-q-3point">¿Qué es el esquema de tres puntos (Luz Principal, de Relleno y de Borde)?</strong><br><span data-lang="faq-a-3point">Es la base de la iluminación clásica:<br><strong>Luz Principal (Key Light):</strong> La fuente de luz más intensa y directa que ilumina al sujeto.<br><strong>Luz de Relleno (Fill Light):</strong> Una luz más suave que se opone a la principal para suavizar las sombras duras que esta crea.<br><strong>Luz de Borde (Rim Light / Backlight):</strong> Una luz colocada detrás del sujeto que crea un contorno brillante, separándolo del fondo y dándole tridimensionalidad.</span></p>
+                <p><strong data-lang="faq-q-chiaro">¿Qué es el Claroscuro (Chiaroscuro)?</strong><br><span data-lang="faq-a-chiaro">Una técnica que utiliza un contraste extremo entre luces y sombras muy marcadas. Crea un ambiente dramático, misterioso y tenso, muy asociado al cine negro (film noir).</span></p>
+                <p><strong data-lang="faq-q-golden">¿Qué es la Hora Dorada (Golden Hour)?</strong><br><span data-lang="faq-a-golden">El breve período justo después del amanecer o antes del atardecer, cuando la luz del sol es más roja y suave. Produce tonos cálidos y sombras largas, creando una atmósfera mágica, nostálgica o romántica.</span></p>
+              </div>
+            </div>
+            <div class="mt-6 pt-4 border-t border-slate-700 text-sm">
+              <p data-lang="faq-more-info">Para más información ver el vídeo: <a href="https://www.youtube.com/watch?v=w8CTDoF45jI" target="_blank" class="underline hover:text-amber-400">El lenguaje cinematográfico REMAKE | CINE A QUEMARROPA</a></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- P1 Perspective -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p1">1. Perspectiva / Ángulo</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="perspective-angle" class="form-label" data-lang="label-p1-angle">Ángulo de Cámara</label>
+            <p class="help-text" data-lang="help-p1-angle">Define la posición física desde donde mira la cámara.</p>
+            <select id="perspective-angle" class="form-select placeholder-shown">
+              <option value="" data-lang="option-p1-angle-default">Selecciona un ángulo...</option>
+              <option value="plano a nivel de los ojos" data-lang="option-p1-angle1">Plano a nivel de los ojos</option>
+              <option value="ángulo alto (picado)" data-lang="option-p1-angle2">Ángulo alto (picado)</option>
+              <option value="ángulo bajo (contrapicado)" data-lang="option-p1-angle3">Ángulo bajo (contrapicado)</option>
+              <option value="plano cenital" data-lang="option-p1-angle4">Plano cenital</option>
+              <option value="vista de gusano" data-lang="option-p1-angle5">Vista de gusano</option>
+              <option value="plano holandés (dutch angle)" data-lang="option-p1-angle6">Plano holandés (Dutch Angle)</option>
+              <option value="plano aéreo" data-lang="option-p1-angle7">Plano aéreo</option>
+              <option value="cámara en casco" data-lang="option-p1-angle8">Cámara en casco</option>
+              <option value="plano sobre el hombro" data-lang="option-p1-angle9">Plano sobre el hombro</option>
+            </select>
+          </div>
+          <div>
+            <label for="perspective-custom" class="form-label" data-lang="label-p1-custom">Detalles Personalizados del Ángulo</label>
+            <p class="help-text" data-lang="help-p1-custom">Añade especificaciones únicas para el ángulo.</p>
+            <input type="text" id="perspective-custom" class="form-input" placeholder="Ej: Desde detrás de un coche de F1" data-lang="placeholder-p1-custom" />
+          </div>
+        </div>
+      </section>
+
+      <!-- P2 Shot Type -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p2">2. Tipo de Plano y Detalles</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="shot-type" class="form-label" data-lang="label-p2-type">Tipo de Plano</label>
+            <p class="help-text" data-lang="help-p2-type">Define el encuadre y la cercanía al sujeto.</p>
+            <select id="shot-type" class="form-select placeholder-shown">
+              <option value="" data-lang="option-p2-type-default">Selecciona un tipo de plano...</option>
+              <option value="plano general extremo (extreme long shot)" data-lang="option-p2-type1">Plano General Extremo</option>
+              <option value="plano de situación (establishing shot)" data-lang="option-p2-type2">Plano de situación (Establishing Shot)</option>
+              <option value="plano general (long shot)" data-lang="option-p2-type3">Plano General</option>
+              <option value="plano americano" data-lang="option-p2-type4">Plano Americano</option>
+              <option value="plano medio" data-lang="option-p2-type5">Plano Medio</option>
+              <option value="primer plano (close-up)" data-lang="option-p2-type6">Primer Plano (Close-up)</option>
+              <option value="plano detalle (extreme close-up)" data-lang="option-p2-type7">Plano Detalle (Extreme Close-up)</option>
+            </select>
+          </div>
+          <div>
+            <label for="shot-lens" class="form-label" data-lang="label-p2-lens">Lente / Efectos</label>
+            <p class="help-text" data-lang="help-p2-lens">Controla la profundidad y los efectos visuales.</p>
+            <select id="shot-lens" class="form-select placeholder-shown">
+              <option value="" data-lang="option-p2-lens-default">Selecciona lente/efecto...</option>
+              <option value="lente gran angular" data-lang="option-p2-lens1">Lente Gran Angular</option>
+              <option value="teleobjetivo" data-lang="option-p2-lens2">Teleobjetivo</option>
+              <option value="ojo de pez (fisheye)" data-lang="option-p2-lens3">Ojo de Pez (Fisheye)</option>
+              <option value="efecto bokeh" data-lang="option-p2-lens4">Efecto Bokeh</option>
+              <option value="poca profundidad de campo" data-lang="option-p2-lens5">Poca Profundidad de Campo</option>
+              <option value="enfoque profundo (deep focus)" data-lang="option-p2-lens6">Enfoque Profundo (Deep Focus)</option>
+              <option value="rack focus" data-lang="option-p2-lens7">Rack Focus</option>
+              <option value="destello de lente (lens flare)" data-lang="option-p2-lens8">Destello de Lente (Lens Flare)</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label for="shot-custom" class="form-label" data-lang="label-p2-custom">Detalles Personalizados del Plano</label>
+            <p class="help-text" data-lang="help-p2-custom">Añade especificaciones únicas del plano.</p>
+            <textarea id="shot-custom" class="form-textarea resize-y" rows="3" placeholder="Ej: Bokeh pronunciado en el fondo" data-lang="placeholder-p2-custom"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- P3 Movement -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p3">3. Movimientos de Cámara</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="camera-movement" class="form-label" data-lang="label-p3-movement">Movimiento</label>
+            <p class="help-text" data-lang="help-p3-movement">Añade dinamismo a la escena.</p>
+            <select id="camera-movement" class="form-select placeholder-shown">
+              <option value="" data-lang="option-p3-movement-default">Selecciona un movimiento...</option>
+              <option value="panorámica (pan shot)" data-lang="option-p3-movement1">Panorámica (Pan Shot)</option>
+              <option value="tilt (tilt shot)" data-lang="option-p3-movement2">Tilt (Inclinació)</option>
+              <option value="travelling (dolly shot)" data-lang="option-p3-movement3">Travelling (Dolly Shot)</option>
+              <option value="zoom in/out" data-lang="option-p3-movement4">Zoom In / Out</option>
+              <option value="plano de seguimiento (tracking shot)" data-lang="option-p3-movement5">Plano de Seguimiento (Tracking Shot)</option>
+              <option value="cámara en mano (handheld)" data-lang="option-p3-movement6">Cámara en Mano (Handheld)</option>
+            </select>
+          </div>
+          <div>
+            <label for="movement-custom" class="form-label" data-lang="label-p3-custom">Detalles del Movimiento</label>
+            <p class="help-text" data-lang="help-p3-custom">Describe la velocidad o dirección.</p>
+            <textarea id="movement-custom" class="form-textarea resize-y" rows="3" placeholder="Ej: Panorámica lenta hacia la derecha" data-lang="placeholder-p3-custom"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- P4 Subject -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p4">4. Sujeto y Acción</h2>
+        <label for="subject-action" class="form-label" data-lang="label-p4">Descripción del Sujeto y su Acción</label>
+        <p class="help-text" data-lang="help-p4">Sé específico. Usa adjetivos y verbos potentes para describir al protagonista y lo que hace.</p>
+        <textarea id="subject-action" rows="6" class="form-textarea" placeholder="Ej: Un robot antiguo y oxidado ensambla con cuidado un delicado reloj de bolsillo..." data-lang="placeholder-p4"></textarea>
+      </section>
+
+      <!-- P5 Environment -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p5">5. Entorno / Contexto</h2>
+        <label for="environment-context" class="form-label" data-lang="label-p5">Descripción del Entorno</label>
+        <p class="help-text" data-lang="help-p5">¿Dónde y cuándo ocurre la escena? El entorno cuenta una historia por sí mismo.</p>
+        <textarea id="environment-context" rows="6" class="form-textarea" placeholder="Ej: En un estudio desordenado, con estanterías repletas de libros encuadernados en cuero..." data-lang="placeholder-p5"></textarea>
+      </section>
+
+      <!-- P6 Lighting -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p6">6. Iluminación (Ambiente)</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="lighting-style" class="form-label" data-lang="label-p6-style">Esquema de Iluminación</label>
+            <p class="help-text" data-lang="help-p6-style">La luz es pura emoción. Dirígela para crear el estado de ánimo.</p>
+            <select id="lighting-style" class="form-select placeholder-shown">
+              <option value="" data-lang="option-p6-style-default">Selecciona un esquema...</option>
+              <option value="luz principal (key light)" data-lang="option-p6-style1">Luz Principal (Key Light)</option>
+              <option value="luz de relleno (fill light)" data-lang="option-p6-style2">Luz de Relleno (Fill Light)</option>
+              <option value="luz de borde (rim light)" data-lang="option-p6-style3">Luz de Borde (Rim Light)</option>
+              <option value="luz dura y cálida" data-lang="option-p6-style4">Luz dura y cálida</option>
+              <option value="tonos azules y frios" data-lang="option-p6-style5">Tonos azules y fríos</option>
+              <option value="luz suave y difusa" data-lang="option-p6-style6">Luz suave y difusa</option>
+              <option value="silueta a contraluz" data-lang="option-p6-style7">Silueta a contraluz</option>
+              <option value="hora dorada (golden hour)" data-lang="option-p6-style8">Hora dorada (Golden Hour)</option>
+              <option value="claroscuro" data-lang="option-p6-style9">Claroscuro</option>
+            </select>
+          </div>
+          <div>
+            <label for="lighting-custom" class="form-label" data-lang="label-p6-custom">Detalles Personalizados de Iluminación</label>
+            <p class="help-text" data-lang="help-p6-custom">Añade fuentes de luz o efectos específicos.</p>
+            <textarea id="lighting-custom" class="form-textarea resize-y" rows="3" placeholder="Ej: Iluminado por la luz de una lámpara de aceite" data-lang="placeholder-p6-custom"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- P7 Visual Style -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p7">7. Estilo Visual</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="visual-style" class="form-label" data-lang="label-p7-style">Estilo Base</label>
+            <p class="help-text" data-lang="help-p7-style">Define la dirección de arte general y la estética que buscas.</p>
+            <select id="visual-style" class="form-select placeholder-shown">
+              <option value="" data-lang="option-p7-style-default">Selecciona un estilo...</option>
+              <option value="estilo cinematográfico de los 80" data-lang="option-p7-style1">Estilo cinematográfico de los 80</option>
+              <option value="look de documental vintage en 35mm" data-lang="option-p7-style2">Look de documental vintage en 35mm</option>
+              <option value="película de ciencia ficción noir" data-lang="option-p7-style3">Película de ciencia ficción noir</option>
+              <option value="animación estilo Ghibli" data-lang="option-p7-style4">Animación estilo Ghibli</option>
+              <option value="hiperrealista" data-lang="option-p7-style5">Hiperrealista</option>
+              <option value="blanco y negro de alto contraste" data-lang="option-p7-style6">Blanco y negro de alto contraste</option>
+              <option value="estilo de videojuego cinemático" data-lang="option-p7-style7">Estilo de videojuego cinemático</option>
+              <option value="found footage" data-lang="option-p7-style8">Found footage</option>
+              <option value="look de película de superhéroes" data-lang="option-p7-style9">Look de película de superhéroes</option>
+              <option value="surrealista" data-lang="option-p7-style10">Surrealista</option>
+            </select>
+          </div>
+          <div>
+            <label for="visual-custom" class="form-label" data-lang="label-p7-custom">Detalles Personalizados de Estilo</label>
+            <p class="help-text" data-lang="help-p7-custom">Mezcla estilos o añade matices a la estética.</p>
+            <textarea id="visual-custom" class="form-textarea resize-y" rows="3" placeholder="Ej: Un look crudo que imita los documentales de carreras" data-lang="placeholder-p7-custom"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- P8 Audio -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p8">8. Audio / Diálogo</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="audio-dialogue" class="form-label" data-lang="label-p8-dialogue">Diálogo</label>
+            <p class="help-text" data-lang="help-p8-dialogue">Usa formato de guion para los diálogos.</p>
+            <textarea id="audio-dialogue" rows="5" class="form-textarea" placeholder="PERSONAJE dice: Texto del diálogo." data-lang="placeholder-p8-dialogue"></textarea>
+          </div>
+          <div>
+            <label for="audio-sfx" class="form-label" data-lang="label-p8-sfx">Sonido, Ambiente, SFX</label>
+            <p class="help-text" data-lang="help-p8-sfx">Describe la música, efectos y sonido de fondo.</p>
+            <textarea id="audio-sfx" rows="5" class="form-textarea" placeholder="Ej: Sonido de olas rompiendo, música de jazz de fondo..." data-lang="placeholder-p8-sfx"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- Output JSON -->
+      <section id="output-section" class="card hidden">
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-xl font-display font-bold text-amber-400" data-lang="title-output">Prompt JSON Generado</h2>
+          <button id="copy-btn" class="btn btn-secondary" data-lang="btn-copy" aria-live="polite">Copiar</button>
+        </div>
+        <div class="rounded-md p-4 border border-slate-800 bg-slate-900/60">
+          <pre><code id="json-output"></code></pre>
+        </div>
+      </section>
+
+      <!-- Actions -->
+      <section class="text-center py-6 mt-4 actions-sticky">
+        <div class="flex flex-col md:flex-row justify-center items-center gap-4 mb-4">
+          <button id="generate-btn" class="btn btn-primary text-xl w-full md:w-auto" data-lang="btn-generate">Generar Prompt JSON</button>
+          <button id="download-json-btn" class="btn btn-secondary w-full md:w-auto" data-lang="btn-download-json">Descargar JSON</button>
+          <label for="import-json-input" class="btn btn-secondary w-full md:w-auto cursor-pointer">
+              <span data-lang="btn-import-json">Importar JSON</span>
+              <input type="file" id="import-json-input" class="hidden" accept=".json,application/json">
+          </label>
+        </div>
+        <p class="text-sm text-slate-500">
+          <span data-lang="clear-prompt-en" class="hidden">Want to start over? </span>
+          <span data-lang="clear-prompt-es">¿Quieres empezar de nuevo? </span>
+          <span data-lang="clear-prompt-cat" class="hidden">Vols començar de nou? </span>
+          <a href="#" id="clear-btn" class="underline hover:text-amber-400 transition-colors" data-lang="btn-clear">Limpiar Formulario</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer class="text-center mt-10 text-slate-500 text-sm">
+      <p data-lang="footer-author">Aplicación hecha por Raül Torres y con la colaboración de Juanjo de Haro</p>
+      <p>
+        <span data-lang="footer-license-en" class="hidden">This work is licensed under a </span>
+        <span data-lang="footer-license-es">Esta obra está bajo una </span>
+        <span data-lang="footer-license-cat" class="hidden">Aquesta obra està sota una </span>
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ca" target="_blank" class="underline hover:text-amber-400" data-lang="footer-license-link">licencia Creative Commons BY-SA</a>.
+      </p>
+    </footer>
+  </div>
+
+<script>
+    // --- DOM Refs ---
+    const generateBtn = document.getElementById('generate-btn');
+    const clearBtn = document.getElementById('clear-btn');
+    const copyBtn = document.getElementById('copy-btn');
+    const downloadJsonBtn = document.getElementById('download-json-btn');
+    const importJsonInput = document.getElementById('import-json-input');
+    const outputSection = document.getElementById('output-section');
+    const jsonOutput = document.getElementById('json-output');
+    const langEnBtn = document.getElementById('lang-en');
+    const langEsBtn = document.getElementById('lang-es');
+    const langCatBtn = document.getElementById('lang-cat');
+    const aiDescription = document.getElementById('ai-description');
+    const aiGenerateBtn = document.getElementById('ai-generate-btn');
+
+    // ---- Translations ----
+    const translations = {
+      en: {
+        'main-title': 'CinePrompt: AI Director Assistant',
+        'main-subtitle': 'Build professional-quality prompts for your AI video creations.',
+        'title-ai-assistant': 'AI Director Assistant',
+        'label-ai-desc': 'Briefly describe the scene you want to create',
+        'help-ai-desc': 'The AI will interpret your idea and fill out the form for you. This field is optional.',
+        'placeholder-ai-desc': 'E.g., A lonely astronaut gazes at Earth from his spaceship window with a melancholic expression.',
+        'btn-ai-generate': 'Create Scene with AI',
+        'btn-ai-generating': 'Creating with AI...',
+        'faq-main-title': 'Cinematic Language FAQ 🎥',
+        'faq-intro': 'This guide explains the film concepts used in this application to build detailed prompts.',
+        'faq-h-angles': 'Camera Angles',
+        'faq-p-angles': 'Angulation defines the camera\'s position and height relative to the subject, influencing the audience\'s perception of them.',
+        'faq-q-eyelevel': 'What is an Eye-Level Shot?',
+        'faq-a-eyelevel': 'This is the most neutral and common angle. The camera is placed at the subject\'s eye level, creating a direct connection and a sense of equality with the viewer.',
+        'faq-q-highangle': 'What is a High-Angle Shot?',
+        'faq-a-highangle': 'The camera is placed above the subject, looking down. This angle makes the subject appear smaller, more vulnerable, weak, or insignificant.',
+        'faq-q-lowangle': 'What is a Low-Angle Shot?',
+        'faq-a-lowangle': 'The opposite of a high-angle shot. The camera is placed below the subject, looking up, making them appear larger, more powerful, heroic, or threatening.',
+        'faq-q-overhead': 'What is an Overhead Shot / Bird\'s-Eye View?',
+        'faq-a-overhead': 'An extreme angle where the camera is directly above the subject (at 90 degrees). It\'s used to show patterns, locations omnisciently, or to create a sense of fate or destiny.',
+        'faq-q-wormseye': 'What is a Worm\'s-Eye View?',
+        'faq-a-wormseye': 'An extreme low-angle shot, as if the camera were on the ground looking up. It dramatically magnifies the subject\'s height and power.',
+        'faq-q-dutch': 'What is a Dutch Angle?',
+        'faq-a-dutch': 'The camera is tilted on its horizontal axis. It produces a skewed image that conveys instability, tension, madness, or disorientation.',
+        'faq-q-ots': 'What is an Over-the-Shoulder Shot?',
+        'faq-a-ots': 'Commonly used in dialogue scenes. The camera is positioned behind a character, showing part of their shoulder and head, while focusing on the other person. It helps connect the two characters in the scene.',
+        'faq-h-shottype': 'Shot Type',
+        'faq-p-shottype': 'The shot type refers to the framing or how much space the subject occupies on screen. It determines the viewer\'s proximity to the action.',
+        'faq-q-els': 'What is an Extreme Long Shot?',
+        'faq-a-els': 'Shows a very wide landscape or setting. The subject, if any, is barely visible. It serves to establish location and scale.',
+        'faq-q-as': 'What is an American Shot / Cowboy Shot?',
+        'faq-a-as': 'Frames characters from the head down to just above or below the knees. It was popularized in Westerns to show the cowboys\' guns.',
+        'faq-q-ms': 'What is a Medium Shot?',
+        'faq-a-ms': 'Shows the subject from approximately the waist up. It is ideal for showing body language in conversations without losing facial expression.',
+        'faq-q-cu': 'What is a Close-Up?',
+        'faq-a-cu': 'Focuses on the subject\'s face (or an object with the same level of detail). It is a very intimate shot that magnifies emotions and reactions.',
+        'faq-q-ecu': 'What is an Extreme Close-Up?',
+        'faq-a-ecu': 'Frames a very small part of the subject, such as the eyes, mouth, or a detail of an object. It creates great emphasis, tension, or reveals key information.',
+        'faq-h-lens': 'Lenses & Optical Effects',
+        'faq-p-lens': 'The choice of lens and focus effects alter the perspective, depth, and mood of the image.',
+        'faq-q-widevstele': 'Wide-Angle vs. Telephoto Lens?',
+        'faq-a-widevstele': '<strong>Wide-Angle:</strong> Captures a very wide field of view, exaggerating depth and the distance between objects. It can distort lines at the edges.<br><strong>Telephoto:</strong> Compresses space, making distant objects appear closer together. It isolates the subject from the background and has a shallow depth of field.',
+        'faq-q-bokeh': 'What is the Bokeh effect?',
+        'faq-a-bokeh': 'It is the aesthetic quality of the blur in the out-of-focus parts of an image. A soft, pronounced bokeh is visually pleasing and helps the focused subject stand out.',
+        'faq-q-dof': 'Shallow Depth of Field vs. Deep Focus?',
+        'faq-a-dof': '<strong>Shallow Depth of Field:</strong> Only a small part of the image is sharp and in focus, while the rest (the background and/or foreground) is very blurry. It helps to isolate the subject.<br><strong>Deep Focus:</strong> Almost the entire image, from foreground to background, is sharp and in focus. It allows the viewer to see multiple layers of action or detail simultaneously.',
+        'faq-q-rack': 'What is a Rack Focus?',
+        'faq-a-rack': 'It is the shift of the point of focus from one subject to another within the same shot without cutting. It is used to direct the viewer\'s attention from one point of interest to another.',
+        'faq-q-flare': 'What is a Lens Flare?',
+        'faq-a-flare': 'It is the effect that occurs when a bright light source shines directly into the camera lens, creating artifacts like halos or flashes. It can be used to add a realistic, dreamlike, or sci-fi touch.',
+        'faq-h-movement': 'Camera Movements',
+        'faq-p-movement': 'Movement adds dynamism, guides the viewer\'s gaze, and can reveal information or follow the action.',
+        'faq-q-pan': 'What is a Pan Shot?',
+        'faq-a-pan': 'The camera rotates on its own horizontal axis (from left to right or vice versa) without moving. It is used to follow a subject or to explore a setting.',
+        'faq-q-tilt': 'What is a Tilt?',
+        'faq-a-tilt': 'The camera rotates on its own vertical axis (up and down or vice versa). It is used to reveal something (like the height of a building) or to inspect a character.',
+        'faq-q-dolly': 'What is a Dolly Shot?',
+        'faq-a-dolly': 'The camera physically moves through space, either forward, backward, or sideways. It is mounted on a dolly (a wheeled cart) or a stabilizer. Unlike a zoom, a dolly shot changes the perspective and the spatial relationship between objects.',
+        'faq-q-tracking': 'What is a Tracking Shot?',
+        'faq-a-tracking': 'A type of dolly shot that moves alongside the subject, following their movement.',
+        'faq-q-handheld': 'What is Handheld Camera?',
+        'faq-a-handheld': 'The operator holds the camera directly, without a tripod or stabilizer. The result is an unstable, shaky image that conveys urgency, realism, chaos, or a subjective point of view.',
+        'faq-h-lighting': 'Lighting 💡',
+        'faq-p-lighting': 'Lighting is essential for creating atmosphere, defining volumes, directing attention, and conveying emotions.',
+        'faq-q-3point': 'What is Three-Point Lighting (Key, Fill, and Rim Light)?',
+        'faq-a-3point': 'It is the basis of classic lighting:<br><strong>Key Light:</strong> The most intense and direct light source that illuminates the subject.<br><strong>Fill Light:</strong> A softer light that opposes the key light to soften the harsh shadows it creates.<br><strong>Rim Light / Backlight:</strong> A light placed behind the subject that creates a bright outline, separating them from the background and giving them three-dimensionality.',
+        'faq-q-chiaro': 'What is Chiaroscuro?',
+        'faq-a-chiaro': 'A technique that uses extreme contrast between very strong lights and shadows. It creates a dramatic, mysterious, and tense atmosphere, often associated with film noir.',
+        'faq-q-golden': 'What is the Golden Hour?',
+        'faq-a-golden': 'The brief period just after sunrise or before sunset when the sunlight is redder and softer. It produces warm tones and long shadows, creating a magical, nostalgic, or romantic atmosphere.',
+        'faq-more-info': 'For more information, watch the video: <a href="https://www.youtube.com/watch?v=w8CTDoF45jI" target="_blank" class="underline hover:text-amber-400">The Cinematic Language REMAKE | CINE A QUEMARROPA</a>',
+        'title-p1': '1. Perspective / Angle',
+        'label-p1-angle': 'Camera Angle',
+        'help-p1-angle': 'Defines the physical position from where the camera is looking.',
+        'option-p1-angle-default': 'Select an angle...',
+        'option-p1-angle1': 'Eye-Level Shot',
+        'option-p1-angle2': 'High-Angle Shot',
+        'option-p1-angle3': 'Low-Angle Shot',
+        'option-p1-angle4': 'Overhead Shot',
+        'option-p1-angle5': 'Worm\'s-Eye View',
+        'option-p1-angle6': 'Dutch Angle',
+        'option-p1-angle7': 'Aerial Shot',
+        'option-p1-angle8': 'Helmet Cam',
+        'option-p1-angle9': 'Over-the-Shoulder Shot',
+        'label-p1-custom': 'Custom Angle Details',
+        'help-p1-custom': 'Add unique specifications for the angle.',
+        'placeholder-p1-custom': 'E.g., From behind an F1 car',
+        'title-p2': '2. Shot Type & Details',
+        'label-p2-type': 'Shot Type',
+        'help-p2-type': 'Defines the framing and proximity to the subject.',
+        'option-p2-type-default': 'Select a shot type...',
+        'option-p2-type1': 'Extreme Long Shot',
+        'option-p2-type2': 'Establishing Shot',
+        'option-p2-type3': 'Long Shot',
+        'option-p2-type4': 'American Shot',
+        'option-p2-type5': 'Medium Shot',
+        'option-p2-type6': 'Close-Up',
+        'option-p2-type7': 'Extreme Close-Up',
+        'label-p2-lens': 'Lens / Effects',
+        'help-p2-lens': 'Controls depth and visual effects.',
+        'option-p2-lens-default': 'Select lens/effect...',
+        'option-p2-lens1': 'Wide-Angle Lens',
+        'option-p2-lens2': 'Telephoto Lens',
+        'option-p2-lens3': 'Fisheye Lens',
+        'option-p2-lens4': 'Bokeh Effect',
+        'option-p2-lens5': 'Shallow Depth of Field',
+        'option-p2-lens6': 'Deep Focus',
+        'option-p2-lens7': 'Rack Focus',
+        'option-p2-lens8': 'Lens Flare',
+        'label-p2-custom': 'Custom Shot Details',
+        'help-p2-custom': 'Add unique specifications for the shot.',
+        'placeholder-p2-custom': 'E.g., Pronounced bokeh in the background',
+        'title-p3': '3. Camera Movements',
+        'label-p3-movement': 'Movement',
+        'help-p3-movement': 'Adds dynamism to the scene.',
+        'option-p3-movement-default': 'Select a movement...',
+        'option-p3-movement1': 'Pan Shot',
+        'option-p3-movement2': 'Tilt Shot',
+        'option-p3-movement3': 'Dolly Shot',
+        'option-p3-movement4': 'Zoom In / Out',
+        'option-p3-movement5': 'Tracking Shot',
+        'option-p3-movement6': 'Handheld Camera',
+        'label-p3-custom': 'Movement Details',
+        'help-p3-custom': 'Describe the speed or direction.',
+        'placeholder-p3-custom': 'E.g., Slow pan to the right',
+        'title-p4': '4. Subject & Action',
+        'label-p4': 'Subject and Action Description',
+        'help-p4': 'Be specific. Use powerful adjectives and verbs to describe the protagonist and what they are doing.',
+        'placeholder-p4': 'E.g., An old, rusty robot carefully assembles a delicate pocket watch...',
+        'title-p5': '5. Environment / Context',
+        'label-p5': 'Environment Description',
+        'help-p5': 'Where and when does the scene take place? The environment tells a story on its own.',
+        'placeholder-p5': 'E.g., In a cluttered study, with shelves full of leather-bound books...',
+        'title-p6': '6. Lighting (Mood)',
+        'label-p6-style': 'Lighting Scheme',
+        'help-p6-style': 'Light is pure emotion. Direct it to create the desired mood.',
+        'option-p6-style-default': 'Select a scheme...',
+        'option-p6-style1': 'Key Light',
+        'option-p6-style2': 'Fill Light',
+        'option-p6-style3': 'Rim Light',
+        'option-p6-style4': 'Hard, Warm Light',
+        'option-p6-style5': 'Cool, Blue Tones',
+        'option-p6-style6': 'Soft, Diffused Light',
+        'option-p6-style7': 'Backlit Silhouette',
+        'option-p6-style8': 'Golden Hour',
+        'option-p6-style9': 'Chiaroscuro',
+        'label-p6-custom': 'Custom Lighting Details',
+        'help-p6-custom': 'Add specific light sources or effects.',
+        'placeholder-p6-custom': 'E.g., Lit by the light of an oil lamp',
+        'title-p7': '7. Visual Style',
+        'label-p7-style': 'Base Style',
+        'help-p7-style': 'Define the overall art direction and aesthetic you\'re aiming for.',
+        'option-p7-style-default': 'Select a style...',
+        'option-p7-style1': '80s Cinematic Style',
+        'option-p7-style2': 'Vintage 35mm Documentary Look',
+        'option-p7-style3': 'Sci-Fi Noir Film',
+        'option-p7-style4': 'Ghibli-Style Animation',
+        'option-p7-style5': 'Hyperrealistic',
+        'option-p7-style6': 'High-Contrast Black and White',
+        'option-p7-style7': 'Cinematic Video Game Style',
+        'option-p7-style8': 'Found Footage',
+        'option-p7-style9': 'Superhero Movie Look',
+        'option-p7-style10': 'Surrealist',
+        'label-p7-custom': 'Custom Style Details',
+        'help-p7-custom': 'Mix styles or add nuances to the aesthetic.',
+        'placeholder-p7-custom': 'E.g., A raw look that mimics racing documentaries',
+        'title-p8': '8. Audio / Dialogue',
+        'label-p8-dialogue': 'Dialogue',
+        'help-p8-dialogue': 'Use script format for dialogues.',
+        'placeholder-p8-dialogue': 'CHARACTER says: Dialogue text.',
+        'label-p8-sfx': 'Sound, Ambience, SFX',
+        'help-p8-sfx': 'Describe the music, effects, and background sound.',
+        'placeholder-p8-sfx': 'E.g., Sound of crashing waves, background jazz music...',
+        'title-output': 'Generated JSON Prompt',
+        'btn-copy': 'Copy',
+        'btn-generate': 'Generate JSON Prompt',
+        'btn-generating': 'Generating...',
+        'btn-download-json': 'Download JSON',
+        'btn-import-json': 'Import JSON',
+        'clear-prompt-en': 'Want to start over? ',
+        'btn-clear': 'Clear Form',
+        'footer-author': 'Application made by Raül Torres with the collaboration of Juanjo de Haro',
+        'footer-license-en': 'This work is licensed under a ',
+        'footer-license-link': 'Creative Commons BY-SA license'
+      },
+      es: {
+        'main-title': 'CinePrompt: Asistente de Dirección IA',
+        'main-subtitle': 'Construye prompts de calidad profesional para tus creaciones de vídeo con IA.',
+        'title-ai-assistant': 'Asistente de Dirección IA',
+        'label-ai-desc': 'Describe brevemente la escena que quieres crear',
+        'help-ai-desc': 'La IA interpretará tu idea y rellenará el formulario por ti. Este campo es opcional.',
+        'placeholder-ai-desc': 'Ej: Un astronauta solitario contempla la Tierra desde la ventana de su nave espacial, con una expresión melancólica.',
+        'btn-ai-generate': 'Crear Escena con IA',
+        'btn-ai-generating': 'Creando con IA...',
+        'faq-main-title': 'FAQ de Lenguaje Cinematográfico 🎥',
+        'faq-intro': 'Esta guía explica los conceptos de cine que se usan en tu aplicación para construir prompts detallados.',
+        'faq-h-angles': 'Ángulos de Cámara',
+        'faq-p-angles': 'La angulación define la posición y altura de la cámara respecto al sujeto, influyendo en la percepción que tiene el espectador sobre él.',
+        'faq-q-eyelevel': '¿Qué es un plano a nivel de los ojos (Eye-level shot)?',
+        'faq-a-eyelevel': 'Es el ángulo más neutro y común. La cámara se sitúa a la altura de los ojos del sujeto, creando una conexión directa y una sensación de igualdad con el espectador.',
+        'faq-q-highangle': '¿Qué es un ángulo alto o picado (High-angle shot)?',
+        'faq-a-highangle': 'La cámara se coloca por encima del sujeto y mira hacia abajo. Este ángulo hace que el sujeto parezca más pequeño, vulnerable, débil o insignificante.',
+        'faq-q-lowangle': '¿Qué es un ángulo bajo o contrapicado (Low-angle shot)?',
+        'faq-a-lowangle': 'Es lo opuesto al picado. La cámara se sitúa por debajo del sujeto y mira hacia arriba, haciéndolo parecer más grande, poderoso, heroico o amenazante.',
+        'faq-q-overhead': '¿Qué es un plano cenital (Overhead shot / Bird\'s-eye view)?',
+        'faq-a-overhead': 'Un ángulo extremo donde la cámara está directamente sobre el sujeto (a 90 grados). Se usa para mostrar patrones, localizaciones de forma omnisciente o para crear una sensación de destino o fatalidad.',
+        'faq-q-wormseye': '¿Qué es una vista de gusano (Worm\'s-eye view)?',
+        'faq-a-wormseye': 'Un contrapicado extremo, como si la cámara estuviera en el suelo mirando hacia arriba. Magnifica la altura y el poder del sujeto de forma dramática.',
+        'faq-q-dutch': '¿Qué es un plano holandés (Dutch angle)?',
+        'faq-a-dutch': 'La cámara está inclinada sobre su eje horizontal. Produce una imagen torcida que transmite inestabilidad, tensión, locura o desorientación.',
+        'faq-q-ots': '¿Qué es un plano sobre el hombro (Over-the-shoulder shot)?',
+        'faq-a-ots': 'Se usa comúnmente en diálogos. La cámara se posiciona detrás de un personaje, mostrando parte de su hombro y cabeza, mientras enfoca al otro interlocutor. Ayuda a conectar a los dos personajes en la escena.',
+        'faq-h-shottype': 'Tipo de Plano',
+        'faq-p-shottype': 'El tipo de plano se refiere al encuadre o a la cantidad de espacio que el sujeto ocupa en la pantalla. Determina la cercanía del espectador con la acción.',
+        'faq-q-els': '¿Qué es un Plano General Extremo (Extreme long shot)?',
+        'faq-a-els': 'Muestra un paisaje o un escenario muy amplio. El sujeto, si lo hay, es apenas visible. Sirve para establecer la ubicación y la escala.',
+        'faq-q-as': '¿Qué es un Plano Americano (American shot / Cowboy shot)?',
+        'faq-a-as': 'Encuadra a los personajes desde la cabeza hasta justo por encima o por debajo de las rodillas. Se popularizó en los westerns para poder mostrar las pistolas de los vaqueros.',
+        'faq-q-ms': '¿Qué es un Plano Medio (Medium shot)?',
+        'faq-a-ms': 'Muestra al sujeto aproximadamente de cintura para arriba. Es ideal para mostrar lenguaje corporal en conversaciones sin perder la expresión facial.',
+        'faq-q-cu': '¿Qué es un Primer Plano (Close-up)?',
+        'faq-a-cu': 'Se centra en el rostro del sujeto (o en un objeto con el mismo nivel de detalle). Es un plano muy íntimo que magnifica las emociones y reacciones.',
+        'faq-q-ecu': '¿Qué es un Plano Detalle (Extreme close-up)?',
+        'faq-a-ecu': 'Encuadra una parte muy pequeña del sujeto, como los ojos, la boca o un detalle de un objeto. Crea un gran énfasis, tensión o revela información clave.',
+        'faq-h-lens': 'Lentes y Efectos Ópticos',
+        'faq-p-lens': 'La elección de la lente y los efectos de enfoque alteran la perspectiva, la profundidad y el ambiente de la imagen.',
+        'faq-q-widevstele': '¿Lente Gran Angular vs. Teleobjetivo?',
+        'faq-a-widevstele': '<strong>Gran Angular:</strong> Captura un campo de visión muy amplio, exagerando la profundidad y la distancia entre objetos. Puede distorsionar las líneas en los bordes.<br><strong>Teleobjetivo:</strong> Comprime el espacio, haciendo que los objetos lejanos parezcan más cercanos entre sí. Aísla al sujeto del fondo y tiene una profundidad de campo reducida.',
+        'faq-q-bokeh': '¿Qué es el efecto Bokeh?',
+        'faq-a-bokeh': 'Es la calidad estética del desenfoque en las partes de la imagen que están fuera de foco. Un bokeh suave y pronunciado es visualmente agradable y ayuda a que el sujeto enfocado destaque mucho más.',
+        'faq-q-dof': '¿Poca Profundidad de Campo vs. Enfoque Profundo (Deep Focus)?',
+        'faq-a-dof': '<strong>Poca Profundidad de Campo (Shallow Depth of Field):</strong> Solo una pequeña parte de la imagen está nítida y enfocada, mientras que el resto (el fondo y/o el primer plano) está muy desenfocado. Ayuda a aislar al sujeto.<br><strong>Enfoque Profundo (Deep Focus):</strong> Casi toda la imagen, desde el primer plano hasta el fondo, está nítida y enfocada. Permite al espectador ver múltiples capas de acción o detalle simultáneamente.',
+        'faq-q-rack': '¿Qué es un Rack Focus?',
+        'faq-a-rack': 'Es el cambio del punto de enfoque de un sujeto a otro dentro del mismo plano sin cortar. Se usa para dirigir la atención del espectador de un punto de interés a otro.',
+        'faq-q-flare': '¿Qué es un Destello de Lente (Lens Flare)?',
+        'faq-a-flare': 'Es el efecto que se produce cuando una fuente de luz brillante incide directamente en la lente de la cámara, creando artefactos como halos o destellos. Puede usarse para dar un toque realista, onírico o de ciencia ficción.',
+        'faq-h-movement': 'Movimientos de Cámara',
+        'faq-p-movement': 'El movimiento añade dinamismo, guía la mirada del espectador y puede revelar información o seguir la acción.',
+        'faq-q-pan': '¿Qué es una Panorámica (Pan shot)?',
+        'faq-a-pan': 'La cámara gira sobre su propio eje horizontalmente (de izquierda a derecha o viceversa) sin desplazarse. Se usa para seguir a un sujeto o para explorar un escenario.',
+        'faq-q-tilt': '¿Qué es un Tilt?',
+        'faq-a-tilt': 'La cámara gira sobre su propio eje verticalmente (de arriba abajo o viceversa). Sirve para revelar algo (como la altura de un edificio) o para inspeccionar a un personaje.',
+        'faq-q-dolly': '¿Qué es un Travelling (Dolly shot)?',
+        'faq-a-dolly': 'La cámara se desplaza físicamente por el espacio, ya sea hacia adelante, hacia atrás o lateralmente. Se monta sobre un dolly (un carro con ruedas) o un estabilizador. A diferencia del zoom, el travelling cambia la perspectiva y la relación espacial entre los objetos.',
+        'faq-q-tracking': '¿Qué es un Plano de Seguimiento (Tracking shot)?',
+        'faq-a-tracking': 'Es un tipo de travelling que se mueve junto al sujeto, siguiéndolo en su desplazamiento.',
+        'faq-q-handheld': '¿Qué es la Cámara en Mano (Handheld)?',
+        'faq-a-handheld': 'El operador sostiene la cámara directamente, sin trípode ni estabilizador. El resultado es una imagen inestable y temblorosa que transmite urgencia, realismo, caos o un punto de vista subjetivo.',
+        'faq-h-lighting': 'Iluminación 💡',
+        'faq-p-lighting': 'La iluminación es fundamental para crear atmósfera, definir volúmenes, dirigir la atención y transmitir emociones.',
+        'faq-q-3point': '¿Qué es el esquema de tres puntos (Luz Principal, de Relleno y de Borde)?',
+        'faq-a-3point': 'Es la base de la iluminación clásica:<br><strong>Luz Principal (Key Light):</strong> La fuente de luz más intensa y directa que ilumina al sujeto.<br><strong>Luz de Relleno (Fill Light):</strong> Una luz más suave que se opone a la principal para suavizar las sombras duras que esta crea.<br><strong>Luz de Borde (Rim Light / Backlight):</strong> Una luz colocada detrás del sujeto que crea un contorno brillante, separándolo del fondo y dándole tridimensionalidad.',
+        'faq-q-chiaro': '¿Qué es el Claroscuro (Chiaroscuro)?',
+        'faq-a-chiaro': 'Una técnica que utiliza un contraste extremo entre luces y sombras muy marcadas. Crea un ambiente dramático, misterioso y tenso, muy asociado al cine negro (film noir).',
+        'faq-q-golden': '¿Qué es la Hora Dorada (Golden Hour)?',
+        'faq-a-golden': 'El breve período justo después del amanecer o antes del atardecer, cuando la luz del sol es más roja y suave. Produce tonos cálidos y sombras largas, creando una atmósfera mágica, nostálgica o romántica.',
+        'faq-more-info': 'Para más información ver el vídeo: <a href="https://www.youtube.com/watch?v=w8CTDoF45jI" target="_blank" class="underline hover:text-amber-400">El lenguaje cinematográfico REMAKE | CINE A QUEMARROPA</a>',
+        'title-p1': '1. Perspectiva / Ángulo',
+        'label-p1-angle': 'Ángulo de Cámara',
+        'help-p1-angle': 'Define la posición física desde donde mira la cámara.',
+        'option-p1-angle-default': 'Selecciona un ángulo...',
+        'option-p1-angle1': 'Plano a nivel de los ojos',
+        'option-p1-angle2': 'Ángulo alto (picado)',
+        'option-p1-angle3': 'Ángulo bajo (contrapicado)',
+        'option-p1-angle4': 'Plano cenital',
+        'option-p1-angle5': 'Vista de gusano',
+        'option-p1-angle6': 'Plano holandés (Dutch Angle)',
+        'option-p1-angle7': 'Plano aéreo',
+        'option-p1-angle8': 'Cámara en casco',
+        'option-p1-angle9': 'Plano sobre el hombro',
+        'label-p1-custom': 'Detalles Personalizados del Ángulo',
+        'help-p1-custom': 'Añade especificaciones únicas para el ángulo.',
+        'placeholder-p1-custom': 'Ej: Desde detrás de un coche de F1',
+        'title-p2': '2. Tipo de Plano y Detalles',
+        'label-p2-type': 'Tipo de Plano',
+        'help-p2-type': 'Define el encuadre y la cercanía al sujeto.',
+        'option-p2-type-default': 'Selecciona un tipo de plano...',
+        'option-p2-type1': 'Plano General Extremo',
+        'option-p2-type2': 'Plano de situación (Establishing Shot)',
+        'option-p2-type3': 'Plano General',
+        'option-p2-type4': 'Plano Americano',
+        'option-p2-type5': 'Plano Medio',
+        'option-p2-type6': 'Primer Plano (Close-up)',
+        'option-p2-type7': 'Plano Detalle (Extreme Close-up)',
+        'label-p2-lens': 'Lente / Efectos',
+        'help-p2-lens': 'Controla la profundidad y los efectos visuales.',
+        'option-p2-lens-default': 'Selecciona lente/efecto...',
+        'option-p2-lens1': 'Lente Gran Angular',
+        'option-p2-lens2': 'Teleobjetivo',
+        'option-p2-lens3': 'Ojo de Pez (Fisheye)',
+        'option-p2-lens4': 'Efecto Bokeh',
+        'option-p2-lens5': 'Poca Profundidad de Campo',
+        'option-p2-lens6': 'Enfoque Profundo (Deep Focus)',
+        'option-p2-lens7': 'Rack Focus',
+        'option-p2-lens8': 'Destello de Lente (Lens Flare)',
+        'label-p2-custom': 'Detalles Personalizados del Plano',
+        'help-p2-custom': 'Añade especificaciones únicas del plano.',
+        'placeholder-p2-custom': 'Ej: Bokeh pronunciado en el fondo',
+        'title-p3': '3. Movimientos de Cámara',
+        'label-p3-movement': 'Movimiento',
+        'help-p3-movement': 'Añade dinamismo a la escena.',
+        'option-p3-movement-default': 'Selecciona un movimiento...',
+        'option-p3-movement1': 'Panorámica (Pan Shot)',
+        'option-p3-movement2': 'Tilt (Inclinación)',
+        'option-p3-movement3': 'Travelling (Dolly Shot)',
+        'option-p3-movement4': 'Zoom In / Out',
+        'option-p3-movement5': 'Plano de Seguimiento (Tracking Shot)',
+        'option-p3-movement6': 'Cámara en Mano (Handheld)',
+        'label-p3-custom': 'Detalles del Movimiento',
+        'help-p3-custom': 'Describe la velocidad o dirección.',
+        'placeholder-p3-custom': 'Ej: Panorámica lenta hacia la derecha',
+        'title-p4': '4. Sujeto y Acción',
+        'label-p4': 'Descripción del Sujeto y su Acción',
+        'help-p4': 'Sé específico. Usa adjetivos y verbos potentes para describir al protagonista y lo que hace.',
+        'placeholder-p4': 'Ej: Un robot antiguo y oxidado ensambla con cuidado un delicado reloj de bolsillo...',
+        'title-p5': '5. Entorno / Contexto',
+        'label-p5': 'Descripción del Entorno',
+        'help-p5': '¿Dónde y cuándo ocurre la escena? El entorno cuenta una historia por sí mismo.',
+        'placeholder-p5': 'Ej: En un estudio desordenado, con estanterías repletas de libros encuadernados en cuero...',
+        'title-p6': '6. Iluminación (Ambiente)',
+        'label-p6-style': 'Esquema de Iluminación',
+        'help-p6-style': 'La luz es pura emoción. Dirígela para crear el estado de ánimo.',
+        'option-p6-style-default': 'Selecciona un esquema...',
+        'option-p6-style1': 'Luz Principal (Key Light)',
+        'option-p6-style2': 'Luz de Relleno (Fill Light)',
+        'option-p6-style3': 'Luz de Borde (Rim Light)',
+        'option-p6-style4': 'Luz dura y cálida',
+        'option-p6-style5': 'Tonos azules y fríos',
+        'option-p6-style6': 'Luz suave y difusa',
+        'option-p6-style7': 'Silueta a contraluz',
+        'option-p6-style8': 'Hora dorada (Golden Hour)',
+        'option-p6-style9': 'Claroscuro',
+        'label-p6-custom': 'Detalles Personalizados de Iluminación',
+        'help-p6-custom': 'Añade fuentes de luz o efectos específicos.',
+        'placeholder-p6-custom': 'Ej: Iluminado por la luz de una lámpara de aceite',
+        'title-p7': '7. Estilo Visual',
+        'label-p7-style': 'Estilo Base',
+        'help-p7-style': 'Define la dirección de arte general y la estética que buscas.',
+        'option-p7-style-default': 'Selecciona un estilo...',
+        'option-p7-style1': 'Estilo cinematográfico de los 80',
+        'option-p7-style2': 'Look de documental vintage en 35mm',
+        'option-p7-style3': 'Película de ciencia ficción noir',
+        'option-p7-style4': 'Animación estilo Ghibli',
+        'option-p7-style5': 'Hiperrealista',
+        'option-p7-style6': 'Blanco y negro de alto contraste',
+        'option-p7-style7': 'Estilo de videojuego cinemático',
+        'option-p7-style8': 'Found footage',
+        'option-p7-style9': 'Look de película de superhéroes',
+        'option-p7-style10': 'Surrealista',
+        'label-p7-custom': 'Detalles Personalizados de Estilo',
+        'help-p7-custom': 'Mezcla estilos o añade matices a la estética.',
+        'placeholder-p7-custom': 'Ej: Un look crudo que imita los documentales de carreras',
+        'title-p8': '8. Audio / Diálogo',
+        'label-p8-dialogue': 'Diálogo',
+        'help-p8-dialogue': 'Usa formato de guion para los diálogos.',
+        'placeholder-p8-dialogue': 'PERSONAJE dice: Texto del diálogo.',
+        'label-p8-sfx': 'Sonido, Ambiente, SFX',
+        'help-p8-sfx': 'Describe la música, efectos y sonido de fondo.',
+        'placeholder-p8-sfx': 'Ej: Sonido de olas rompiendo, música de jazz de fondo...',
+        'title-output': 'Prompt JSON Generado',
+        'btn-copy': 'Copiar',
+        'btn-generate': 'Generar Prompt JSON',
+        'btn-generating': 'Generando...',
+        'btn-download-json': 'Descargar JSON',
+        'btn-import-json': 'Importar JSON',
+        'clear-prompt-es': '¿Quieres empezar de nuevo? ',
+        'btn-clear': 'Limpiar Formulario',
+        'footer-author': 'Aplicación hecha por Raül Torres y con la colaboración de Juanjo de Haro',
+        'footer-license-es': 'Esta obra está bajo una ',
+        'footer-license-link': 'licencia Creative Commons BY-SA'
+      },
+      cat: {
+        'main-title': 'CinePrompt: Assistent de Direcció IA',
+        'main-subtitle': 'Construeix prompts de qualitat professional per a les teves creacions de vídeo amb IA.',
+        'title-ai-assistant': 'Assistent de Direcció IA',
+        'label-ai-desc': 'Descriu breument l\'escena que vols crear',
+        'help-ai-desc': 'La IA interpretarà la teva idea i omplirà el formulari per tu. Aquest camp és opcional.',
+        'placeholder-ai-desc': 'Ex: Un astronauta solitari contempla la Terra des de la finestra de la seva nau espacial, amb una expressió melancòlica.',
+        'btn-ai-generate': 'Crear Escena amb IA',
+        'btn-ai-generating': 'Creant amb IA...',
+        'faq-main-title': 'FAQ de Llenguatge Cinematogràfic 🎥',
+        'faq-intro': 'Aquesta guia explica els conceptes de cinema que s\'utilitzen a la teva aplicació per construir prompts detallats.',
+        'faq-h-angles': 'Angles de Càmera',
+        'faq-p-angles': 'L\'angulació defineix la posició i alçada de la càmera respecte al subjecte, influint en la percepció que en té l\'espectador.',
+        'faq-q-eyelevel': 'Què és un pla a nivell dels ulls (Eye-level shot)?',
+        'faq-a-eyelevel': 'És l\'angle més neutre i comú. La càmera se situa a l\'alçada dels ulls del subjecte, creant una connexió directa i una sensació d\'igualtat amb l\'espectador.',
+        'faq-q-highangle': 'Què és un angle alt o picat (High-angle shot)?',
+        'faq-a-highangle': 'La càmera es col·loca per sobre del subjecte i mira cap avall. Aquest angle fa que el subjecte sembli més petit, vulnerable, feble o insignificant.',
+        'faq-q-lowangle': 'Què és un angle baix o contrapicat (Low-angle shot)?',
+        'faq-a-lowangle': 'És l\'oposat al picat. La càmera se situa per sota del subjecte i mira cap amunt, fent-lo semblar més gran, poderós, heroic o amenaçador.',
+        'faq-q-overhead': 'Què és un pla zenital (Overhead shot / Bird\'s-eye view)?',
+        'faq-a-overhead': 'Un angle extrem on la càmera està directament sobre el subjecte (a 90 graus). S\'usa per mostrar patrons, localitzacions de forma omniscient o per crear una sensació de destí o fatalitat.',
+        'faq-q-wormseye': 'Què és una vista de cuc (Worm\'s-eye view)?',
+        'faq-a-wormseye': 'Un contrapicat extrem, com si la càmera estigués a terra mirant cap amunt. Magnifica l\'alçada i el poder del subjecte de forma dramàtica.',
+        'faq-q-dutch': 'Què és un pla holandès (Dutch angle)?',
+        'faq-a-dutch': 'La càmera està inclinada sobre el seu eix horitzontal. Produeix una imatge torta que transmet inestabilitat, tensió, bogeria o desorientació.',
+        'faq-q-ots': 'Què és un pla sobre l\'espatlla (Over-the-shoulder shot)?',
+        'faq-a-ots': 'S\'usa comunament en diàlegs. La càmera es posiciona darrere d\'un personatge, mostrant part de la seva espatlla i cap, mentre enfoca l\'altre interlocutor. Ajuda a connectar els dos personatges a l\'escena.',
+        'faq-h-shottype': 'Tipus de Pla',
+        'faq-p-shottype': 'El tipus de pla es refereix a l\'enquadrament o a la quantitat d\'espai que el subjecte ocupa a la pantalla. Determina la proximitat de l\'espectador a l\'acció.',
+        'faq-q-els': 'Què és un Pla General Extrem (Extreme long shot)?',
+        'faq-a-els': 'Mostra un paisatge o un escenari molt ampli. El subjecte, si n\'hi ha, és amb prou feines visible. Serveix per establir la ubicació i l\'escala.',
+        'faq-q-as': 'Què és un Pla Americà (American shot / Cowboy shot)?',
+        'faq-a-as': 'Enquadra els personatges des del cap fins just per sobre o per sota dels genolls. Es va popularitzar als westerns per poder mostrar les pistoles dels vaquers.',
+        'faq-q-ms': 'Què és un Pla Mitjà (Medium shot)?',
+        'faq-a-ms': 'Mostra el subjecte aproximadament de cintura en amunt. És ideal per mostrar llenguatge corporal en converses sense perdre l\'expressió facial.',
+        'faq-q-cu': 'Què és un Primer Pla (Close-up)?',
+        'faq-a-cu': 'Se centra en el rostre del subjecte (o en un objecte amb el mateix nivell de detall). És un pla molt íntim que magnifica les emocions i reaccions.',
+        'faq-q-ecu': 'Què és un Pla Detall (Extreme close-up)?',
+        'faq-a-ecu': 'Enquadra una part molt petita del subjecte, com els ulls, la boca o un detall d\'un objecte. Crea un gran èmfasi, tensió o revela informació clau.',
+        'faq-h-lens': 'Lents i Efectes Òptics',
+        'faq-p-lens': 'L\'elecció de la lent i els efectes d\'enfocament alteren la perspectiva, la profunditat i l\'ambient de la imatge.',
+        'faq-q-widevstele': 'Lent Gran Angular vs. Teleobjectiu?',
+        'faq-a-widevstele': '<strong>Gran Angular:</strong> Captura un camp de visió molt ampli, exagerant la profunditat i la distància entre objectes. Pot distorsionar les línies a les vores.<br><strong>Teleobjectiu:</strong> Comprimeix l\'espai, fent que els objectes llunyans semblin més propers entre si. Aïlla el subjecte del fons i té una profunditat de camp reduïda.',
+        'faq-q-bokeh': 'Què és l\'efecte Bokeh?',
+        'faq-a-bokeh': 'És la qualitat estètica del desenfocament a les parts de la imatge que estan fora de focus. Un bokeh suau i pronunciat és visualment agradable i ajuda a que el subjecte enfocat destaqui molt més.',
+        'faq-q-dof': 'Poca Profunditat de Camp vs. Enfocament Profund (Deep Focus)?',
+        'faq-a-dof': '<strong>Poca Profunditat de Camp (Shallow Depth of Field):</strong> Només una petita part de la imatge està nítida i enfocada, mentre que la resta (el fons i/o el primer pla) està molt desenfocada. Ajuda a aïllar el subjecte.<br><strong>Enfocament Profund (Deep Focus):</strong> Gairebé tota la imatge, des del primer pla fins al fons, està nítida i enfocada. Permet a l\'espectador veure múltiples capes d\'acció o detall simultàniament.',
+        'faq-q-rack': 'Què és un Rack Focus?',
+        'faq-a-rack': 'És el canvi del punt d\'enfocament d\'un subjecte a un altre dins del mateix pla sense tallar. S\'utilitza per dirigir l\'atenció de l\'espectador d\'un punt d\'interès a un altre.',
+        'faq-q-flare': 'Què és un Flaix de Lent (Lens Flare)?',
+        'faq-a-flare': 'És l\'efecte que es produeix quan una font de llum brillant incideix directament a la lent de la càmera, creant artefactes com halos o flaixos. Es pot utilitzar per donar un toc realista, oníric o de ciència-ficció.',
+        'faq-h-movement': 'Moviments de Càmera',
+        'faq-p-movement': 'El moviment afegeix dinamisme, guia la mirada de l\'espectador i pot revelar informació o seguir l\'acció.',
+        'faq-q-pan': 'Què és una Panoràmica (Pan shot)?',
+        'faq-a-pan': 'La càmera gira sobre el seu propi eix horitzontalment (d\'esquerra a dreta o viceversa) sense desplaçar-se. S\'utilitza per seguir un subjecte o per explorar un escenari.',
+        'faq-q-tilt': 'Què és un Tilt?',
+        'faq-a-tilt': 'La càmera gira sobre el seu propi eix verticalment (de dalt a baix o viceversa). Serveix per revelar alguna cosa (com l\'alçada d\'un edifici) o per inspeccionar un personatge.',
+        'faq-q-dolly': 'Què és un Travelling (Dolly shot)?',
+        'faq-a-dolly': 'La càmera es desplaça físicament per l\'espai, ja sigui cap endavant, cap enrere o lateralment. Es munta sobre un dolly (un carro amb rodes) o un estabilitzador. A diferència del zoom, el travelling canvia la perspectiva i la relació espacial entre els objectes.',
+        'faq-q-tracking': 'Què és un Pla de Seguiment (Tracking shot)?',
+        'faq-a-tracking': 'És un tipus de travelling que es mou al costat del subjecte, seguint-lo en el seu desplaçament.',
+        'faq-q-handheld': 'Què és la Càmera a Mà (Handheld)?',
+        'faq-a-handheld': 'L\'operador sosté la càmera directament, sense trípode ni estabilitzador. El resultat és una imatge inestable i tremolosa que transmet urgència, realisme, caos o un punt de vista subjectiu.',
+        'faq-h-lighting': 'Il·luminació 💡',
+        'faq-p-lighting': 'La il·luminació és fonamental per crear atmosfera, definir volums, dirigir l\'atenció i transmetre emocions.',
+        'faq-q-3point': 'Què és l\'esquema de tres punts (Llum Principal, de Farciment i de Contorn)?',
+        'faq-a-3point': 'És la base de la il·luminació clàssica:<br><strong>Llum Principal (Key Light):</strong> La font de llum més intensa i directa que il·lumina el subjecte.<br><strong>Llum de Farciment (Fill Light):</strong> Una llum més suau que s\'oposa a la principal per suavitzar les ombres dures que aquesta crea.<br><strong>Llum de Contorn (Rim Light / Backlight):</strong> Una llum col·locada darrere del subjecte que crea un contorn brillant, separant-lo del fons i donant-li tridimensionalitat.',
+        'faq-q-chiaro': 'Què és el Clarobscur (Chiaroscuro)?',
+        'faq-a-chiaro': 'Una tècnica que utilitza un contrast extrem entre llums i ombres molt marcades. Crea un ambient dramàtic, misteriós i tens, molt associat al cinema negre (film noir).',
+        'faq-q-golden': 'Què és l\'Hora Daurada (Golden Hour)?',
+        'faq-a-golden': 'El breu període just després de la sortida del sol o abans de la posta de sol, quan la llum del sol és més vermella i suau. Produeix tons càlids i ombres llargues, creant una atmosfera màgica, nostàlgica o romàntica.',
+        'faq-more-info': 'Per a més informació vegeu el vídeo: <a href="https://www.youtube.com/watch?v=w8CTDoF45jI" target="_blank" class="underline hover:text-amber-400">El lenguaje cinematográfico REMAKE | CINE A QUEMARROPA</a>',
+        'title-p1': '1. Perspectiva / Angle',
+        'label-p1-angle': 'Angle de Càmera',
+        'help-p1-angle': 'Defineix la posició física des d\'on mira la càmera.',
+        'option-p1-angle-default': 'Selecciona un angle...',
+        'option-p1-angle1': 'Pla a nivell dels ulls',
+        'option-p1-angle2': 'Angle alt (picat)',
+        'option-p1-angle3': 'Angle baix (contrapicat)',
+        'option-p1-angle4': 'Pla zenital',
+        'option-p1-angle5': 'Vista de cuc',
+        'option-p1-angle6': 'Pla holandès (Dutch Angle)',
+        'option-p1-angle7': 'Pla aeri',
+        'option-p1-angle8': 'Càmera en casc',
+        'option-p1-angle9': 'Pla sobre l\'espatlla',
+        'label-p1-custom': 'Detalls Personalitzats de l\'Angle',
+        'help-p1-custom': 'Afegeix especificacions úniques per a l\'angle.',
+        'placeholder-p1-custom': 'Ex: Des de darrere d\'un cotxe de F1',
+        'title-p2': '2. Tipus de Pla i Detalls',
+        'label-p2-type': 'Tipus de Pla',
+        'help-p2-type': 'Defineix l\'enquadrament i la proximitat al subjecte.',
+        'option-p2-type-default': 'Selecciona un tipus de pla...',
+        'option-p2-type1': 'Pla General Extrem',
+        'option-p2-type2': 'Pla de situació (Establishing Shot)',
+        'option-p2-type3': 'Pla General',
+        'option-p2-type4': 'Pla Americà',
+        'option-p2-type5': 'Pla Mitjà',
+        'option-p2-type6': 'Primer Pla (Close-up)',
+        'option-p2-type7': 'Pla Detall (Extreme Close-up)',
+        'label-p2-lens': 'Lent / Efectes',
+        'help-p2-lens': 'Controla la profunditat i els efectes visuals.',
+        'option-p2-lens-default': 'Selecciona lent/efecte...',
+        'option-p2-lens1': 'Lent Gran Angular',
+        'option-p2-lens2': 'Teleobjectiu',
+        'option-p2-lens3': 'Ull de Peix (Fisheye)',
+        'option-p2-lens4': 'Efecte Bokeh',
+        'option-p2-lens5': 'Poca Profunditat de Camp',
+        'option-p2-lens6': 'Enfocament Profund (Deep Focus)',
+        'option-p2-lens7': 'Rack Focus',
+        'option-p2-lens8': 'Flaix de Lent (Lens Flare)',
+        'label-p2-custom': 'Detalls Personalitzats del Pla',
+        'help-p2-custom': 'Afegeix especificacions úniques del pla.',
+        'placeholder-p2-custom': 'Ex: Bokeh pronunciat al fons',
+        'title-p3': '3. Moviments de Càmera',
+        'label-p3-movement': 'Moviment',
+        'help-p3-movement': 'Afegeix dinamisme a l\'escena.',
+        'option-p3-movement-default': 'Selecciona un moviment...',
+        'option-p3-movement1': 'Panoràmica (Pan Shot)',
+        'option-p3-movement2': 'Tilt (Inclinació)',
+        'option-p3-movement3': 'Travelling (Dolly Shot)',
+        'option-p3-movement4': 'Zoom In / Out',
+        'option-p3-movement5': 'Pla de Seguiment (Tracking Shot)',
+        'option-p3-movement6': 'Càmera a Mà (Handheld)',
+        'label-p3-custom': 'Detalls del Moviment',
+        'help-p3-custom': 'Descriu la velocitat o direcció.',
+        'placeholder-p3-custom': 'Ex: Panoràmica lenta cap a la dreta',
+        'title-p4': '4. Subjecte i Acció',
+        'label-p4': 'Descripció del Subjecte i la seva Acció',
+        'help-p4': 'Sigues específic. Fes servir adjectius i verbs potents per descriure el protagonista i el que fa.',
+        'placeholder-p4': 'Ex: Un robot antic i rovellat munta amb cura un delicat rellotge de butxaca...',
+        'title-p5': '5. Entorn / Context',
+        'label-p5': 'Descripció de l\'Entorn',
+        'help-p5': 'On i quan passa l\'escena? L\'entorn explica una història per si mateix.',
+        'placeholder-p5': 'Ex: En un estudi desordenat, amb prestatgeries plenes de llibres enquadernats en cuir...',
+        'title-p6': '6. Il·luminació (Ambient)',
+        'label-p6-style': 'Esquema d\'Il·luminació',
+        'help-p6-style': 'La llum és pura emoció. Dirigeix-la per crear l\'estat d\'ànim.',
+        'option-p6-style-default': 'Selecciona un esquema...',
+        'option-p6-style1': 'Llum Principal (Key Light)',
+        'option-p6-style2': 'Llum de Farciment (Fill Light)',
+        'option-p6-style3': 'Llum de Contorn (Rim Light)',
+        'option-p6-style4': 'Llum dura i càlida',
+        'option-p6-style5': 'Tons blaus i freds',
+        'option-p6-style6': 'Llum suau i difusa',
+        'option-p6-style7': 'Silueta a contrallum',
+        'option-p6-style8': 'Hora daurada (Golden Hour)',
+        'option-p6-style9': 'Clarobscur',
+        'label-p6-custom': 'Detalls Personalitzats d\'Il·luminació',
+        'help-p6-custom': 'Afegeix fonts de llum o efectes específics.',
+        'placeholder-p6-custom': 'Ex: Il·luminat per la llum d\'una làmpada d\'oli',
+        'title-p7': '7. Estil Visual',
+        'label-p7-style': 'Estil Base',
+        'help-p7-style': 'Defineix la direcció d\'art general i l\'estètica que busques.',
+        'option-p7-style-default': 'Selecciona un estil...',
+        'option-p7-style1': 'Estil cinematogràfic dels 80',
+        'option-p7-style2': 'Look de documental vintage en 35mm',
+        'option-p7-style3': 'Pel·lícula de ciència-ficció noir',
+        'option-p7-style4': 'Animació estil Ghibli',
+        'option-p7-style5': 'Hiperrealista',
+        'option-p7-style6': 'Blanc i negre d\'alt contrast',
+        'option-p7-style7': 'Estil de videojoc cinemàtic',
+        'option-p7-style8': 'Found footage',
+        'option-p7-style9': 'Look de pel·lícula de superherois',
+        'option-p7-style10': 'Surrealista',
+        'label-p7-custom': 'Detalls Personalitzats d\'Estil',
+        'help-p7-custom': 'Barreja estils o afegeix matisos a l\'estètica.',
+        'placeholder-p7-custom': 'Ex: Un look cru que imita els documentals de curses',
+        'title-p8': '8. Àudio / Diàleg',
+        'label-p8-dialogue': 'Diàleg',
+        'help-p8-dialogue': 'Fes servir format de guió per als diàlegs.',
+        'placeholder-p8-dialogue': 'PERSONATGE diu: Text del diàleg.',
+        'label-p8-sfx': 'So, Ambient, SFX',
+        'help-p8-sfx': 'Descriu la música, efectes i so de fons.',
+        'placeholder-p8-sfx': 'Ex: So d\'onades trencant, música de jazz de fons...',
+        'title-output': 'Prompt JSON Generat',
+        'btn-copy': 'Copiar',
+        'btn-generate': 'Generar Prompt JSON',
+        'btn-generating': 'Generant...',
+        'btn-download-json': 'Descarregar JSON',
+        'btn-import-json': 'Importar JSON',
+        'clear-prompt-cat': 'Vols començar de nou? ',
+        'btn-clear': 'Netejar Formulari',
+        'footer-author': 'Aplicació feta per Raül Torres i amb la col·laboració de Juanjo de Haro',
+        'footer-license-cat': 'Aquesta obra està sota una ',
+        'footer-license-link': 'llicència Creative Commons BY-SA'
+      }
+    };
+
+    // ---- Term map (for AI -> Form population) ----
+    const termMap = {
+        // Angles
+        'eye-level shot': 'plano a nivel de los ojos',
+        'high-angle shot': 'ángulo alto (picado)',
+        'low-angle shot': 'ángulo bajo (contrapicado)',
+        'overhead shot': 'plano cenital',
+        'worm\'s-eye view': 'vista de gusano',
+        'dutch angle': 'plano holandés (dutch angle)',
+        'aerial shot': 'plano aéreo',
+        'helmet cam': 'cámara en casco',
+        'over-the-shoulder shot': 'plano sobre el hombro',
+        // Shot Types
+        'extreme long shot': 'plano general extremo (extreme long shot)',
+        'establishing shot': 'plano de situación (establishing shot)',
+        'long shot': 'plano general (long shot)',
+        'american shot': 'plano americano',
+        'medium shot': 'plano medio',
+        'close-up': 'primer plano (close-up)',
+        'extreme close-up': 'plano detalle (extreme close-up)',
+        // Lens/Effects
+        'wide-angle lens': 'lente gran angular',
+        'telephoto lens': 'teleobjetivo',
+        'fisheye lens': 'ojo de pez (fisheye)',
+        'bokeh': 'efecto bokeh',
+        'shallow depth of field': 'poca profundidad de campo',
+        'deep focus': 'enfoque profundo (deep focus)',
+        'rack focus': 'rack focus',
+        'lens flare': 'destello de lente (lens flare)',
+        // Movement
+        'pan shot': 'panorámica (pan shot)',
+        'tilt shot': 'tilt (tilt shot)',
+        'dolly shot': 'travelling (dolly shot)',
+        'zoom in/out': 'zoom in/out',
+        'tracking shot': 'plano de seguimiento (tracking shot)',
+        'handheld': 'cámara en mano (handheld)',
+        // Lighting
+        'key light': 'luz principal (key light)',
+        'fill light': 'luz de relleno (fill light)',
+        'rim light': 'luz de borde (rim light)',
+        'hard, warm light': 'luz dura y cálida',
+        'cool, blue tones': 'tonos azules y frios',
+        'soft, diffused light': 'luz suave y difusa',
+        'backlit silhouette': 'silueta a contraluz',
+        'golden hour': 'hora dorada (golden hour)',
+        'chiaroscuro': 'claroscuro',
+        // Visual Style
+        '80s cinematic style': 'estilo cinematográfico de los 80',
+        'vintage 35mm documentary look': 'look de documental vintage en 35mm',
+        'sci-fi noir film': 'película de ciencia ficción noir',
+        'Ghibli-style animation': 'animación estilo Ghibli',
+        'hyperrealistic': 'hiperrealista',
+        'high-contrast black and white': 'blanco y negro de alto contraste',
+        'cinematic video game style': 'estilo de videojuego cinemático',
+        'found footage': 'found footage',
+        'superhero movie look': 'look de película de superhéroes',
+        'surrealist': 'surrealista',
+    };
+
+    // --- Functions ---
+    function setLanguage(lang) {
+      const langData = translations[lang];
+      document.querySelectorAll('[data-lang]').forEach(el => {
+        const key = el.getAttribute('data-lang');
+        if (langData[key]) {
+          if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+            el.placeholder = langData[key];
+          } else {
+            el.innerHTML = langData[key];
+          }
+        }
+      });
+      document.querySelectorAll('[data-lang^="footer-license-"], [data-lang^="clear-prompt-"]').forEach(el => el.classList.add('hidden'));
+      document.querySelector(`[data-lang="footer-license-${lang}"]`)?.classList.remove('hidden');
+      document.querySelector(`[data-lang="clear-prompt-${lang}"]`)?.classList.remove('hidden');
+      
+      // Active button state
+      langEnBtn.classList.toggle('active', lang === 'en');
+      langEsBtn.classList.toggle('active', lang === 'es');
+      langCatBtn.classList.toggle('active', lang === 'cat');
+      localStorage.setItem('preferredLanguage', lang);
+    }
+
+    function getFormDataInEnglish() {
+      const promptData = {
+        prompt: {
+          perspective: {
+            angle: document.getElementById('perspective-angle').value,
+            custom_details: document.getElementById('perspective-custom').value,
+          },
+          shot_type_details: {
+            type: document.getElementById('shot-type').value,
+            lens_effects: document.getElementById('shot-lens').value,
+            custom_details: document.getElementById('shot-custom').value,
+          },
+          camera_movement: {
+            movement: document.getElementById('camera-movement').value,
+            details: document.getElementById('movement-custom').value,
+          },
+          subject_and_action: document.getElementById('subject-action').value,
+          environment_context: document.getElementById('environment-context').value,
+          lighting: {
+            style: document.getElementById('lighting-style').value,
+            custom_details: document.getElementById('lighting-custom').value,
+          },
+          visual_style: {
+            base_style: document.getElementById('visual-style').value,
+            custom_details: document.getElementById('visual-custom').value,
+          },
+          audio: {
+            dialogue: document.getElementById('audio-dialogue').value,
+            sound_sfx_music: document.getElementById('audio-sfx').value,
+          }
+        }
+      };
+      return promptData;
+    }
+
+    async function handleGenerate() {
+      const originalData = getFormDataInEnglish();
+      const dialogue = originalData.prompt.audio.dialogue;
+
+      const originalButtonText = generateBtn.innerHTML;
+      generateBtn.innerHTML = `<span data-lang="btn-generating">Generando...</span><div class="loader"></div>`;
+      generateBtn.disabled = true;
+      generateBtn.setAttribute('aria-busy', 'true');
+
+      const valuesInOrder = [
+        originalData.prompt.perspective.angle,
+        originalData.prompt.perspective.custom_details,
+        originalData.prompt.shot_type_details.type,
+        originalData.prompt.shot_type_details.lens_effects,
+        originalData.prompt.shot_type_details.custom_details,
+        originalData.prompt.camera_movement.movement,
+        originalData.prompt.camera_movement.details,
+        originalData.prompt.subject_and_action,
+        originalData.prompt.environment_context,
+        originalData.prompt.lighting.style,
+        originalData.prompt.lighting.custom_details,
+        originalData.prompt.visual_style.base_style,
+        originalData.prompt.visual_style.custom_details,
+        originalData.prompt.audio.sound_sfx_music,
+      ];
+
+      const toTranslate = [];
+      const originalIndices = [];
+      valuesInOrder.forEach((value, index) => { if (value) { toTranslate.push(value); originalIndices.push(index); } });
+
+      let translatedSnippets = [];
+
+      if (toTranslate.length > 0) {
+        const textToTranslate = toTranslate.join('\n');
+        try {
+          const prompt = `Translate the following list of cinematic terms and descriptions to English. Keep each item on a new line. Do not add any extra formatting, numbering, or explanations. Maintain the original order and the exact number of lines.\n\n${textToTranslate}`;
+          const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+          const apiKey = ""; 
+          const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+          
+          const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          if (!response.ok) throw new Error(`API request failed with status ${response.status}`);
+          const result = await response.json();
+          const translatedText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!translatedText) {
+              console.warn('Translation did not return text, using original. Response:', result);
+              translatedSnippets = toTranslate; // Fallback
+          } else {
+              translatedSnippets = translatedText.split('\n');
+          }
+        } catch (error) {
+          console.error('Error during translation:', error);
+          alert('Hubo un error al traducir el prompt. Se usará el texto original.');
+          translatedSnippets = toTranslate;
+        }
+      }
+
+      const finalValues = new Array(valuesInOrder.length).fill(undefined);
+      originalIndices.forEach((originalIndex, i) => { if (translatedSnippets[i]) { finalValues[originalIndex] = translatedSnippets[i]; } });
+
+      let i = 0;
+      const finalData = {
+        prompt: {
+          perspective: { angle: finalValues[i++], custom_details: finalValues[i++] },
+          shot_type_details: { type: finalValues[i++], lens_effects: finalValues[i++], custom_details: finalValues[i++] },
+          camera_movement: { movement: finalValues[i++], details: finalValues[i++] },
+          subject_and_action: finalValues[i++],
+          environment_context: finalValues[i++],
+          lighting: { style: finalValues[i++], custom_details: finalValues[i++] },
+          visual_style: { base_style: finalValues[i++], custom_details: finalValues[i++] },
+          audio: { dialogue, sound_sfx_music: finalValues[i++] }
+        }
+      };
+
+      const cleanData = JSON.parse(JSON.stringify(finalData), (key, value) => {
+        if (value === null || value === '' || value === undefined) return undefined;
+        if (typeof value === 'object' && Object.keys(value).length === 0) return undefined;
+        return value;
+      });
+
+      jsonOutput.textContent = JSON.stringify(cleanData, null, 2);
+      outputSection.classList.remove('hidden');
+      outputSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      generateBtn.innerHTML = originalButtonText;
+      generateBtn.disabled = false;
+      generateBtn.removeAttribute('aria-busy');
+    }
+
+    function handleClear(e) {
+      if (e) e.preventDefault();
+      document.querySelectorAll('.form-input, .form-select, .form-textarea').forEach(el => { el.value = ''; updateFieldStyle(el); });
+      outputSection.classList.add('hidden');
+      jsonOutput.textContent = '';
+      aiDescription.value = '';
+    }
+
+    function handleCopy() {
+      const textToCopy = jsonOutput.textContent; if (!textToCopy) return;
+      const currentLang = localStorage.getItem('preferredLanguage') || 'es';
+      const revertCopyText = () => { copyBtn.textContent = translations[currentLang]['btn-copy']; };
+
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(textToCopy).then(() => { copyBtn.textContent = '¡Copiado!'; setTimeout(revertCopyText, 1600); });
+      } else {
+        const textArea = document.createElement('textarea'); textArea.value = textToCopy; textArea.style.position = 'fixed'; textArea.style.left = '-9999px'; document.body.appendChild(textArea); textArea.focus(); textArea.select();
+        try { document.execCommand('copy'); copyBtn.textContent = '¡Copiado!'; setTimeout(revertCopyText, 1600); }
+        catch { copyBtn.textContent = 'Error'; setTimeout(revertCopyText, 1600); }
+        document.body.removeChild(textArea);
+      }
+    }
+
+    function handleDownload() {
+        const jsonString = jsonOutput.textContent;
+        if (!jsonString) {
+            alert('Primero genera un prompt JSON para poder descargarlo.');
+            return;
+        }
+        const blob = new Blob([jsonString], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'cineprompt.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    function handleImport(event) {
+        const file = event.target.files[0];
+        if (!file) {
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const jsonData = JSON.parse(e.target.result);
+                importJsonAndPopulate(jsonData);
+            } catch (error) {
+                console.error('Error parsing imported JSON:', error);
+                alert('El archivo seleccionado no es un JSON válido.');
+            }
+        };
+        reader.readAsText(file);
+        // Reset input value to allow importing the same file again
+        event.target.value = '';
+    }
+    
+    function importJsonAndPopulate(jsonData) {
+        if (!jsonData.prompt) {
+            alert('El archivo JSON no tiene el formato esperado (falta la clave "prompt").');
+            console.error("Invalid JSON format for import", jsonData);
+            return;
+        }
+        const p = jsonData.prompt;
+        const flatData = {
+            perspective_angle: p.perspective?.angle,
+            perspective_custom: p.perspective?.custom_details,
+            shot_type: p.shot_type_details?.type,
+            lens_effects: p.shot_type_details?.lens_effects,
+            shot_custom: p.shot_type_details?.custom_details,
+            camera_movement: p.camera_movement?.movement,
+            movement_custom: p.camera_movement?.details,
+            subject_and_action: p.subject_and_action,
+            environment_context: p.environment_context,
+            lighting_style: p.lighting?.style,
+            lighting_custom: p.lighting?.custom_details,
+            visual_style: p.visual_style?.base_style,
+            visual_custom: p.visual_style?.custom_details,
+            dialogue: p.audio?.dialogue,
+            sound_sfx_music: p.audio?.sound_sfx_music
+        };
+        const cleanFlatData = Object.entries(flatData).reduce((acc, [key, value]) => {
+            if (value !== undefined && value !== null) acc[key] = value;
+            return acc;
+        }, {});
+        populateForm(cleanFlatData);
+    }
+
+    function updateFieldStyle(field) {
+      if (field.value && field.value.trim() !== '') {
+        field.classList.add('has-content'); if (field.tagName === 'SELECT') field.classList.remove('placeholder-shown');
+      } else {
+        field.classList.remove('has-content'); if (field.tagName === 'SELECT') field.classList.add('placeholder-shown');
+      }
+    }
+
+    async function handleAiGenerate() {
+      const description = aiDescription.value;
+      if (!description.trim()) { alert('Por favor, describe la escena que quieres crear.'); return; }
+
+      const currentLang = localStorage.getItem('preferredLanguage') || 'es';
+      const originalButtonText = aiGenerateBtn.innerHTML;
+      aiGenerateBtn.innerHTML = `<span data-lang="btn-ai-generating">${translations[currentLang]['btn-ai-generating']}</span><div class="loader loader-ai"></div>`;
+      aiGenerateBtn.disabled = true; aiGenerateBtn.setAttribute('aria-busy','true');
+
+      const langMap = { en: 'English', es: 'Spanish', cat: 'Catalan' };
+      const currentLangName = langMap[currentLang];
+
+      const schema = { type: "OBJECT", properties: { perspective_angle: { type: "STRING", enum: Object.keys(termMap).slice(0, 9) }, perspective_custom: { type: "STRING", description: "Creative details about the camera angle." }, shot_type: { type: "STRING", enum: Object.keys(termMap).slice(9, 16) }, lens_effects: { type: "STRING", enum: Object.keys(termMap).slice(16, 24) }, shot_custom: { type: "STRING", description: "Creative details about the shot and lens effects." }, camera_movement: { type: "STRING", enum: Object.keys(termMap).slice(24, 30) }, movement_custom: { type: "STRING", description: "Creative details about the camera movement (speed, direction, etc.)." }, subject_and_action: { type: "STRING" }, environment_context: { type: "STRING" }, lighting_style: { type: "STRING", enum: Object.keys(termMap).slice(30, 39) }, lighting_custom: { type: "STRING", description: "Creative details about the lighting (e.g., light sources)." }, visual_style: { type: "STRING", enum: Object.keys(termMap).slice(39, 49) }, visual_custom: { type: "STRING", description: "Creative details about the visual style." }, dialogue: { type: "STRING", description: `A short, relevant dialogue for the scene in ${currentLangName}. Use script format: CHARACTER: Line.` }, sound_sfx_music: { type: "STRING" } }, required: ["perspective_angle", "shot_type", "subject_and_action", "environment_context", "lighting_style", "visual_style"] };
+
+      const prompt = `Act as an expert film director. Based on the following video idea, fill in the cinematic details to create a compelling shot. Provide your response as a JSON object that adheres to the provided schema. Be creative and fill all the fields, including the custom detail fields, to add nuance and richness to the scene. The entire response, especially the dialogue, MUST be in ${currentLangName}.\n\nVideo Idea: "${description}"`;
+
+      try {
+        const payload = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema } };
+        const apiKey = ""; 
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+        const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!response.ok) throw new Error(`API Error: ${response.statusText}`);
+        const result = await response.json();
+        const candidate = result?.candidates?.[0];
+        const text = candidate?.content?.parts?.[0]?.text;
+        if (text) {
+          try { const aiResponse = JSON.parse(text); populateForm(aiResponse); }
+          catch (e) { console.error('Error parsing JSON from AI response:', e, text); throw new Error('La IA ha devuelto un formato de datos incorrecto.'); }
+        } else { console.error('Invalid AI response structure or empty response:', JSON.stringify(result, null, 2)); throw new Error('Respuesta de la IA inválida o vacía.'); }
+      } catch (error) {
+        console.error('Error al generar con IA:', error);
+        alert(`Hubo un error al contactar con el asistente de IA. Detalle: ${error.message}`);
+      } finally {
+        aiGenerateBtn.innerHTML = originalButtonText;
+        aiGenerateBtn.disabled = false; aiGenerateBtn.removeAttribute('aria-busy');
+      }
+    }
+
+    function populateForm(data) {
+      handleClear(); // Clean form before populating
+      const fieldMapping = {
+        'perspective-angle': termMap[data.perspective_angle],
+        'perspective-custom': data.perspective_custom,
+        'shot-type': termMap[data.shot_type],
+        'shot-lens': termMap[data.lens_effects],
+        'shot-custom': data.shot_custom,
+        'camera-movement': termMap[data.camera_movement],
+        'movement-custom': data.movement_custom,
+        'lighting-style': termMap[data.lighting_style],
+        'lighting-custom': data.lighting_custom,
+        'visual-style': termMap[data.visual_style],
+        'visual-custom': data.visual_custom,
+        'subject-action': data.subject_and_action,
+        'environment-context': data.environment_context,
+        'audio-dialogue': data.dialogue,
+        'audio-sfx': data.sound_sfx_music
+      };
+      for (const [fieldId, value] of Object.entries(fieldMapping)) {
+        if (value) {
+          const el = document.getElementById(fieldId);
+          if (el) { el.value = value; updateFieldStyle(el); }
+        }
+      }
+    }
+
+    // --- Event Listeners ---
+    generateBtn.addEventListener('click', handleGenerate);
+    clearBtn.addEventListener('click', handleClear);
+    if (copyBtn) copyBtn.addEventListener('click', handleCopy);
+    if (downloadJsonBtn) downloadJsonBtn.addEventListener('click', handleDownload);
+    if (importJsonInput) importJsonInput.addEventListener('change', handleImport);
+    aiGenerateBtn.addEventListener('click', handleAiGenerate);
+    langEnBtn.addEventListener('click', () => setLanguage('en'));
+    langEsBtn.addEventListener('click', () => setLanguage('es'));
+    langCatBtn.addEventListener('click', () => setLanguage('cat'));
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const preferredLanguage = localStorage.getItem('preferredLanguage') || 'es';
+      setLanguage(preferredLanguage);
+      document.querySelectorAll('.form-input, .form-textarea, .form-select').forEach(field => {
+        updateFieldStyle(field);
+        field.addEventListener('input', () => updateFieldStyle(field));
+        field.addEventListener('change', () => updateFieldStyle(field));
+      });
+    });
+</script>
+</body>
+</html>

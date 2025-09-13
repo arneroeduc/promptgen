@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArtePrompt PRO — Generador de Prompts JSON</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
+            display: ["Lexend Deca", "Inter", "system-ui", "sans-serif"],
+          },
+          boxShadow: {
+            glow: "0 0 0 3px rgb(245 158 11 / 35%)",
+          },
+          keyframes: {
+            floaty: {
+              '0%,100%': { transform: 'translateY(0px) scale(1)' },
+              '50%': { transform: 'translateY(-6px) scale(1.01)' }
+            },
+            gradientShift: {
+              '0%': { backgroundPosition: '0% 50%' },
+              '50%': { backgroundPosition: '100% 50%' },
+              '100%': { backgroundPosition: '0% 50%' }
+            },
+          },
+          animation: {
+            floaty: 'floaty 6s ease-in-out infinite',
+            gradientShift: 'gradientShift 18s ease infinite',
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lexend+Deca:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    :root { color-scheme: dark; }
+    body { font-family: 'Inter', sans-serif; background: #020617; }
+
+    /* ------- Background flair (no perf killer) ------- */
+    .bg-aurora {
+      position: fixed; inset: -20vmax; z-index: -1;
+      background: radial-gradient(1200px 800px at 10% 10%, rgba(245, 158, 11, .08), transparent 60%),
+                  radial-gradient(1200px 800px at 90% 20%, rgba(56, 189, 248, .07), transparent 60%),
+                  radial-gradient(1200px 800px at 40% 100%, rgba(99, 102, 241, .07), transparent 60%),
+                  linear-gradient(130deg, #000212, #0b1220 40%, #020617);
+      filter: saturate(120%);
+    }
+    .bg-animated {
+      position: fixed; inset:0; z-index: -1; opacity: .25;
+      background: linear-gradient(90deg, rgba(245,158,11,.15), rgba(99,102,241,.15), rgba(56,189,248,.15));
+      background-size: 300% 300%;
+      animation: gradientShift 25s ease infinite;
+      filter: blur(60px);
+    }
+
+    /* ------- Inputs (keep same class names to preserve functionality) ------- */
+    .form-select, .form-input, .form-textarea {
+      width: 100%;
+      background-color: #0f172a; /* slate-900 */
+      border: 1px solid #334155;  /* slate-700 */
+      border-radius: .8rem;
+      padding: .75rem .875rem;
+      color: #e2e8f0;           /* slate-200 */
+      caret-color: #f59e0b;     /* amber-500 */
+      transition: all .2s ease;
+    }
+    .form-select::placeholder, .form-input::placeholder, .form-textarea::placeholder { color: #64748b; }
+    .form-select:not(.has-content) { color: #64748b; }
+    .form-select:focus, .form-input:focus, .form-textarea:focus {
+      outline: none; background-color: #f8fafc; color:#0f172a; border-color:#f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.35);
+    }
+    .form-select.has-content, .form-input.has-content, .form-textarea.has-content {
+      background-color:#f8fafc; color:#0b1220; border-color:#f59e0b;
+    }
+
+    .card {
+      background: rgba(2,6,23, .7);
+      border: 1px solid rgba(51,65,85,.7);
+      border-radius: 1rem;
+      box-shadow: 0 20px 45px rgba(0,0,0,.45);
+      backdrop-filter: blur(6px);
+      padding: 1.25rem;
+    }
+
+    .btn { font-weight: 800; border-radius: .9rem; padding: .9rem 1.2rem; transition: transform .12s ease, box-shadow .12s ease; }
+    .btn:active { transform: translateY(1px) scale(.99); }
+    .btn-primary {
+      background: linear-gradient(96deg, #fbbf24, #f59e0b 30%, #ea580c 100%);
+      color: #0b1220;
+      border: 1px solid #fb923c22;
+      box-shadow: 0 10px 30px rgba(245, 158, 11, .25);
+    }
+    .btn-primary:hover { filter: brightness(1.05); box-shadow: 0 14px 40px rgba(245, 158, 11, .35); transform: translateY(-1px) scale(1.01); }
+    .btn-secondary { background: #334155; color: #e5e7eb; border:1px solid #475569; }
+    .btn-secondary:hover { background:#475569; }
+    .btn-ghost { background: transparent; color:#e2e8f0; }
+
+    .json-output { white-space: pre-wrap; word-wrap: break-word; }
+    .lang-btn { padding:.4rem .7rem; font-weight:700; border-radius:.6rem; transition: background-color .2s ease, color .2s ease; }
+    .lang-btn.active { background:#f59e0b; color:#0b1220; }
+    .lang-btn:not(.active){ background:#334155; color:#cbd5e1; }
+
+    .loader { border: 3px solid #ffffff22; border-top: 3px solid #f59e0b; border-radius: 50%; width: 18px; height: 18px; animation: spin 1s linear infinite; display:inline-block; margin-left:.5rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #image-preview-container.dragging { border-color:#f59e0b; background:#0b1220; }
+    #error-toast { transition: opacity .35s, transform .35s; }
+
+    .counter { font-size:.75rem; color:#94a3b8; }
+  </style>
+</head>
+<body class="text-slate-200 min-h-screen">
+  <div class="bg-aurora"></div>
+  <div class="bg-animated"></div>
+
+  <!-- Toast de error / éxito -->
+  <div id="error-toast" class="fixed top-5 right-5 bg-red-500 text-white py-2 px-4 rounded-lg shadow-lg opacity-0 transform -translate-y-3 z-50">
+    <p id="error-message"></p>
+  </div>
+
+  <!-- Header / Navbar -->
+  <nav class="sticky top-0 z-40 backdrop-blur supports-[backdrop-filter]:bg-slate-900/60 bg-slate-900/70 border-b border-slate-800">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-end">
+      <div class="flex items-center gap-2">
+        <button id="lang-es" class="lang-btn" aria-label="Cambiar a español">ES</button>
+        <button id="lang-cat" class="lang-btn" aria-label="Canviar a català">CAT</button>
+        <button id="lang-en" class="lang-btn" aria-label="Switch to English">EN</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <!-- Hero -->
+    <header class="text-center">
+      <h1 class="font-display text-4xl sm:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-amber-600 tracking-tight" data-lang="main-title">ArtePrompt</h1>
+      <p class="mt-3 text-lg text-slate-400" data-lang="main-subtitle">Tu asistente para crear prompts de imagen con IA.</p>
+    </header>
+
+    <!-- Barra de progreso -->
+    <div class="w-full bg-slate-800/60 border border-slate-700 rounded-lg overflow-hidden">
+      <div class="h-2 bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 transition-all duration-500" id="progress-bar" style="width: 8%"></div>
+    </div>
+
+    <!-- Asistente IA -->
+    <section class="card">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xl font-display font-bold text-amber-400" data-lang="title-assistant">Asistente de Dirección IA (opcional)</h2>
+        <button id="clear-btn-header" class="btn btn-secondary text-sm py-1 px-3" data-lang="btn-clear">Limpiar Formulario</button>
+      </div>
+      <p class="text-sm text-slate-400 mb-2" data-lang="help-assistant">Describe brevemente la escena que quieres crear. La IA interpretará tu idea y rellenará el formulario por ti.</p>
+      <div class="space-y-2">
+        <textarea id="ai-assistant-input" rows="3" class="form-textarea" placeholder="Ej: Un bosque encantado por la noche, con setas que brillan y un antiguo monolito de piedra en el centro." data-lang="placeholder-assistant"></textarea>
+        <div class="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
+          <div class="text-slate-500 text-sm" id="assistant-counter">0 palabras</div>
+          <button id="ai-assistant-btn" class="btn btn-secondary w-full sm:w-auto inline-flex items-center justify-center">
+            <span data-lang="btn-assistant">Crear escena con IA</span>
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 ml-2" viewBox="0 0 20 20" fill="#f59e0b"><path fill-rule="evenodd" d="M10.868 2.884c.321-.772 1.415-.772 1.736 0l.645 1.558a.5.5 0 00.465.343h1.641c.828 0 1.135.956.544 1.442l-1.323.96a.5.5 0 00-.178.545l.493 1.616c.248.813-.671 1.449-1.374 1.014l-1.423-.926a.5.5 0 00-.572 0l-1.423.926c-.703.435-1.622-.201-1.374-1.014l.493-1.616a.5.5 0 00-.178-.545l-1.323-.96c-.591-.486-.284-1.442.544-1.442h1.641a.5.5 0 00.465-.343l.645-1.558zM8.5 15.5a.5.5 0 01.5-.5h2a.5.5 0 010 1h-2a.5.5 0 01-.5-.5zM5 11a.5.5 0 01.5-.5h2a.5.5 0 010 1h-2A.5.5 0 015 11z" clip-rule="evenodd"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="assistant-loader" class="hidden text-center py-4">
+        <div class="inline-flex items-center"><div class="loader mr-3"></div><span data-lang="assistant-inprogress">Interpretando tu idea...</span></div>
+      </div>
+    </section>
+
+    <!-- Carga de Imagen -->
+    <section class="card">
+      <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p0">Analiza una Imagen (Opcional)</h2>
+      <div id="image-upload-area">
+        <label for="image-upload" id="image-preview-container" class="cursor-pointer flex flex-col items-center justify-center w-full h-64 border-2 border-dashed border-slate-700 rounded-xl bg-slate-900 hover:bg-slate-800 transition-colors">
+          <div id="upload-prompt" class="flex flex-col items-center justify-center pt-5 pb-6">
+            <svg class="w-8 h-8 mb-3 text-slate-500" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 20 16"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 13h3a3 3 0 0 0 0-6h-.025A5.56 5.56 0 0 0 16 6.5 5.5 5.5 0 0 0 5.207 5.021C5.137 5.017 5.071 5 5 5a4 4 0 0 0 0 8h2.167M10 15V6m0 0L8 8m2-2 2 2"/></svg>
+            <p class="mb-1 text-sm text-slate-400"><span class="font-semibold" data-lang="upload-click">Haz clic para subir</span><span data-lang="upload-drag"> o arrastra una imagen</span></p>
+            <p class="text-xs text-slate-500" data-lang="upload-formats">PNG, JPG, WEBP</p>
+          </div>
+          <img id="image-preview" src="" class="hidden max-h-full max-w-full rounded-lg" alt="Image Preview" />
+          <input id="image-upload" type="file" class="hidden" accept="image/png, image/jpeg, image/webp" />
+        </label>
+      </div>
+      <div id="analysis-loader" class="hidden text-center py-4"><div class="inline-flex items-center"><div class="loader mr-3"></div><span data-lang="analysis-inprogress">Analizando imagen...</span></div></div>
+    </section>
+
+    <!-- Formulario Principal -->
+    <section class="grid grid-cols-1 gap-6">
+      <!-- 1. Sujeto principal -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-3" data-lang="title-p1">1. Sujeto Principal</h2>
+        <p class="text-sm text-slate-400 mb-2" data-lang="help-p1">Describe el elemento central de tu imagen. Sé tan específico como quieras.</p>
+        <div class="space-y-1">
+          <textarea id="subject" rows="3" class="form-textarea" placeholder="Ej: una astronauta flotando en el espacio, mirando la Tierra" data-lang="placeholder-p1"></textarea>
+          <div class="counter"><span id="subject-count">0</span> / 280</div>
+        </div>
+      </section>
+
+      <!-- 2. Estilo y Medio -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p2">2. Estilo y Medio</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="style-medium" class="text-sm font-medium text-slate-300 mb-1 block" data-lang="label-p2-medium">Medio Artístico</label>
+            <select id="style-medium" class="form-select">
+              <option value="" data-lang="option-p2-medium-default">Selecciona un medio...</option>
+              <option value="photograph" data-lang="option-p2-medium1">Fotografía</option>
+              <option value="oil painting" data-lang="option-p2-medium2">Pintura al óleo</option>
+              <option value="watercolor" data-lang="option-p2-medium3">Acuarela</option>
+              <option value="3d render" data-lang="option-p2-medium4">Render 3D</option>
+              <option value="pixel art" data-lang="option-p2-medium5">Pixel Art</option>
+              <option value="anime style" data-lang="option-p2-medium6">Estilo Anime</option>
+              <option value="charcoal sketch" data-lang="option-p2-medium7">Boceto a carboncillo</option>
+              <option value="sculpture" data-lang="option-p2-medium8">Escultura</option>
+            </select>
+            <!-- Chips de sugerencias -->
+            <div class="mt-2 flex flex-wrap gap-2 text-xs">
+              <button type="button" data-value="photograph" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600" aria-label="Elegir Fotografía">Fotografía</button>
+              <button type="button" data-value="3d render" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600">3D</button>
+              <button type="button" data-value="pixel art" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600">Pixel</button>
+            </div>
+          </div>
+          <div>
+            <label for="style-artist" class="text-sm font-medium text-slate-300 mb-1 block" data-lang="label-p2-artist">Influencia Artística</label>
+            <textarea id="style-artist" rows="3" class="form-textarea" placeholder="Ej: al estilo de Studio Ghibli" data-lang="placeholder-p2-artist"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Composición y Encuadre -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p3">3. Composición y Encuadre</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="composition" class="text-sm font-medium text-slate-300 mb-1 block" data-lang="label-p3-main">Encuadre y Ángulo</label>
+            <select id="composition" class="form-select">
+              <option value="" data-lang="option-p3-default">Selecciona una composición...</option>
+              <option value="close-up shot" data-lang="option-p3-1">Primer Plano (Close-up)</option>
+              <option value="medium shot" data-lang="option-p3-2">Plano Medio</option>
+              <option value="full body shot" data-lang="option-p3-3">Plano de Cuerpo Entero</option>
+              <option value="wide angle shot" data-lang="option-p3-4">Plano General (Gran Angular)</option>
+              <option value="low angle shot" data-lang="option-p3-5">Ángulo Bajo (Contrapicado)</option>
+              <option value="high angle shot" data-lang="option-p3-6">Ángulo Alto (Picado)</option>
+              <option value="dutch angle" data-lang="option-p3-7">Plano Holandés</option>
+            </select>
+            <div class="mt-2 flex flex-wrap gap-2 text-xs">
+              <button type="button" data-value="close-up shot" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600">Close-up</button>
+              <button type="button" data-value="wide angle shot" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600">Gran angular</button>
+            </div>
+          </div>
+          <div>
+            <label for="composition-details" class="text-sm font-medium text-slate-300 mb-1 block" data-lang="label-p3-details">Detalles de Composición</label>
+            <textarea id="composition-details" rows="3" class="form-textarea" placeholder="Ej: centrado, regla de los tercios..." data-lang="placeholder-p3-details"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Iluminación y Color -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p4">4. Iluminación y Color</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="lighting" class="text-sm font-medium text-slate-300 mb-1 block" data-lang="label-p4-lighting">Iluminación</label>
+            <select id="lighting" class="form-select">
+              <option value="" data-lang="option-p4-light-default">Selecciona un tipo de luz...</option>
+              <option value="cinematic lighting" data-lang="option-p4-light1">Iluminación Cinematográfica</option>
+              <option value="dramatic lighting" data-lang="option-p4-light2">Iluminación Dramática</option>
+              <option value="golden hour" data-lang="option-p4-light3">Hora Dorada</option>
+              <option value="soft light" data-lang="option-p4-light4">Luz Suave</option>
+              <option value="neon glow" data-lang="option-p4-light5">Brillo de Neón</option>
+              <option value="backlit" data-lang="option-p4-light6">Contraluz</option>
+            </select>
+            <div class="mt-2 flex flex-wrap gap-2 text-xs">
+              <button type="button" data-value="golden hour" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600">Golden hour</button>
+              <button type="button" data-value="neon glow" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600">Neón</button>
+            </div>
+          </div>
+          <div>
+            <label for="colors" class="text-sm font-medium text-slate-300 mb-1 block" data-lang="label-p4-colors">Paleta de Colores</label>
+            <textarea id="colors" rows="3" class="form-textarea" placeholder="Ej: colores vibrantes, paleta pastel" data-lang="placeholder-p4-colors"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Dimensiones -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p5">5. Dimensiones</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="dimensions" class="text-sm font-medium text-slate-300 mb-1 block" data-lang="label-p5-main">Relación de Aspecto</label>
+            <select id="dimensions" class="form-select">
+              <option value="" data-lang="option-p5-default">Selecciona una dimensión...</option>
+              <option value="16:9 aspect ratio" data-lang="option-p5-1">16:9 (Horizontal/Paisaje)</option>
+              <option value="9:16 aspect ratio" data-lang="option-p5-2">9:16 (Vertical/Retrato)</option>
+              <option value="1:1 aspect ratio" data-lang="option-p5-3">1:1 (Cuadrado)</option>
+              <option value="4:3 aspect ratio" data-lang="option-p5-4">4:3 (TV Clásica)</option>
+              <option value="3:2 aspect ratio" data-lang="option-p5-5">3:2 (Fotografía 35mm)</option>
+              <option value="21:9 aspect ratio" data-lang="option-p5-6">21:9 (Cinemascope)</option>
+            </select>
+            <div class="mt-2 flex flex-wrap gap-2 text-xs">
+              <button type="button" data-value="16:9 aspect ratio" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600">16:9</button>
+              <button type="button" data-value="9:16 aspect ratio" class="px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-600">9:16</button>
+            </div>
+          </div>
+          <div>
+            <label for="dimensions-details" class="text-sm font-medium text-slate-300 mb-1 block" data-lang="label-p5-details">Detalles de Dimensiones</label>
+            <textarea id="dimensions-details" rows="3" class="form-textarea" placeholder="Ej: panorámico, ultra ancho..." data-lang="placeholder-p5-details"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Detalles Adicionales -->
+      <section class="card">
+        <h2 class="text-xl font-display font-bold text-amber-400 mb-4" data-lang="title-p6">6. Detalles Adicionales</h2>
+        <p class="text-sm text-slate-400 mb-2" data-lang="help-p6">Añade cualquier otro modificador o palabra clave para refinar tu imagen.</p>
+        <textarea id="details" rows="3" class="form-textarea" placeholder="Ej: altamente detallado, intrincado, 4K, hiperrealista" data-lang="placeholder-p6"></textarea>
+      </section>
+    </section>
+
+    <!-- Acciones -->
+    <section class="text-center py-2 mt-2">
+      <div class="flex flex-col sm:flex-row gap-3 items-center justify-center">
+        <button id="generate-btn" class="btn btn-primary text-lg w-full sm:w-auto">
+          <span data-lang="btn-generate">Generar Prompt JSON</span>
+        </button>
+        <button id="download-btn" class="btn btn-secondary w-full sm:w-auto" data-lang="btn-download">Descargar JSON</button>
+        <label for="import-json" class="btn btn-secondary w-full sm:w-auto cursor-pointer" data-lang="btn-import">Importar JSON</label>
+        <input id="import-json" type="file" accept="application/json" class="hidden" />
+      </div>
+    </section>
+
+    <!-- Salida -->
+    <section id="output-section" class="card hidden">
+      <div class="flex flex-wrap gap-3 items-center justify-between mb-3">
+        <h2 class="text-xl font-display font-bold text-amber-400" data-lang="title-output">Prompt JSON Generado</h2>
+        <div class="flex items-center gap-2">
+          <button id="copy-btn" class="btn btn-secondary text-sm py-2 px-3" data-lang="btn-copy">Copiar</button>
+        </div>
+      </div>
+      <div class="bg-slate-800/60 rounded-md p-3 border border-slate-700">
+        <pre class="text-sm overflow-auto max-h-[50vh]"><code id="json-output" class="json-output text-emerald-300"></code></pre>
+      </div>
+    </section>
+
+    <!-- Limpiar -->
+    <section class="text-center pb-6">
+      <p class="text-sm text-slate-500">
+        <span data-lang="clear-prompt-es">¿Quieres empezar de nuevo? </span>
+        <span data-lang="clear-prompt-cat" class="hidden">Vols començar de nou? </span>
+        <span data-lang="clear-prompt-en" class="hidden">Want to start over? </span>
+        <a href="#" id="clear-btn" class="underline hover:text-amber-400 transition-colors" data-lang="btn-clear">Limpiar Formulario</a>.
+      </p>
+    </section>
+
+    <!-- Footer -->
+    <footer class="text-center mt-4 text-slate-500 text-sm space-y-1 opacity-80">
+      <p data-lang="footer-author">Aplicación hecha por Raül Torres</p>
+      <p>
+        <span data-lang="footer-license-es">Esta obra está bajo una </span>
+        <span data-lang="footer-license-cat" class="hidden">Aquesta obra està sota una </span>
+        <span data-lang="footer-license-en" class="hidden">This work is licensed under a </span>
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ca" target="_blank" class="underline hover:text-amber-400" data-lang="footer-license-link">licencia Creative Commons BY-SA</a>.
+      </p>
+    </footer>
+  </main>
+
+  <script type="module">
+    // Firebase SDK Imports
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // --- Global App State & Firebase Vars ---
+    let db, auth, userId, appId;
+
+    // --- Elementos del DOM ---
+    const generateBtn = document.getElementById('generate-btn');
+    const clearBtn = document.getElementById('clear-btn');
+    const clearBtnHeader = document.getElementById('clear-btn-header');
+    const copyBtn = document.getElementById('copy-btn');
+    const outputSection = document.getElementById('output-section');
+    const jsonOutput = document.getElementById('json-output');
+    const langEnBtn = document.getElementById('lang-en');
+    const langEsBtn = document.getElementById('lang-es');
+    const langCatBtn = document.getElementById('lang-cat');
+    const imageUpload = document.getElementById('image-upload');
+    const imagePreviewContainer = document.getElementById('image-preview-container');
+    const imagePreview = document.getElementById('image-preview');
+    const uploadPrompt = document.getElementById('upload-prompt');
+    const analysisLoader = document.getElementById('analysis-loader');
+    const errorToast = document.getElementById('error-toast');
+    const errorMessage = document.getElementById('error-message');
+    const aiAssistantInput = document.getElementById('ai-assistant-input');
+    const assistantLoader = document.getElementById('assistant-loader');
+    const aiAssistantBtn = document.getElementById('ai-assistant-btn');
+    const progressBar = document.getElementById('progress-bar');
+    const downloadBtn = document.getElementById('download-btn');
+    const importInput = document.getElementById('import-json');
+    const subjectCounter = document.getElementById('subject-count');
+
+    // --- Traducciones ---
+    const translations = {
+      en: {
+        'main-title': 'ArtePrompt', 'main-subtitle': 'Your assistant for creating AI image prompts.', 'title-assistant': 'AI Director Assistant (optional)', 'help-assistant': 'Briefly describe the scene you want to create. The AI will interpret your idea and fill out the form for you.', 'placeholder-assistant': 'e.g., An enchanted forest at night, with glowing mushrooms and an ancient stone monolith in the center.', 'btn-assistant': 'Create scene with AI', 'assistant-inprogress': 'Interpreting your idea...', 'title-p0': 'Analyze an Image (Optional)', 'upload-click': 'Click to upload', 'upload-drag': ' or drag and drop', 'upload-formats': 'PNG, JPG, WEBP', 'analysis-inprogress': 'Analyzing image...', 'analysis-error': 'Error analyzing the image. Please try again.', 'analysis-error-subject': 'Please fill in at least the main subject.', 'analysis-error-translation': 'Error translating the prompt. Please try again.', 'title-p1': '1. Main Subject', 'help-p1': 'Describe the central element of your image. Be as specific as you like.', 'placeholder-p1': 'e.g., an astronaut floating in space, looking at Earth', 'title-p2': '2. Style and Medium', 'label-p2-medium': 'Artistic Medium', 'option-p2-medium-default': 'Select a medium...', 'option-p2-medium1': 'Photograph', 'option-p2-medium2': 'Oil Painting', 'option-p2-medium3': 'Watercolor', 'option-p2-medium4': '3D Render', 'option-p2-medium5': 'Pixel Art', 'option-p2-medium6': 'Anime Style', 'option-p2-medium7': 'Charcoal Sketch', 'option-p2-medium8': 'Sculpture', 'label-p2-artist': 'Artistic Influence', 'placeholder-p2-artist': 'e.g., in the style of Studio Ghibli', 'title-p3': '3. Composition and Framing', 'label-p3-main': 'Framing and Angle', 'option-p3-default': 'Select a composition...', 'option-p3-1': 'Close-up Shot', 'option-p3-2': 'Medium Shot', 'option-p3-3': 'Full Body Shot', 'option-p3-4': 'Wide Angle Shot', 'option-p3-5': 'Low Angle Shot', 'option-p3-6': 'High Angle Shot', 'option-p3-7': 'Dutch Angle', 'label-p3-details': 'Composition Details', 'placeholder-p3-details': 'e.g., centered, rule of thirds...', 'title-p4': '4. Lighting and Color', 'label-p4-lighting': 'Lighting', 'option-p4-light-default': 'Select a lighting type...', 'option-p4-light1': 'Cinematic Lighting', 'option-p4-light2': 'Dramatic Lighting', 'option-p4-light3': 'Golden Hour', 'option-p4-light4': 'Soft Light', 'option-p4-light5': 'Neon Glow', 'option-p4-light6': 'Backlit', 'label-p4-colors': 'Color Palette', 'placeholder-p4-colors': 'e.g., vibrant colors, pastel palette', 'title-p5': '5. Dimensions', 'label-p5-main': 'Aspect Ratio', 'option-p5-default': 'Select dimensions...', 'option-p5-1': '16:9 (Landscape)', 'option-p5-2': '9:16 (Portrait)', 'option-p5-3': '1:1 (Square)', 'option-p5-4': '4:3 (Classic TV)', 'option-p5-5': '3:2 (35mm Film)', 'option-p5-6': '21:9 (Cinemascope)', 'label-p5-details': 'Dimension Details', 'placeholder-p5-details': 'e.g., panoramic, ultra-wide...', 'title-p6': '6. Additional Details', 'help-p6': 'Add any other modifiers or keywords to refine your image.', 'placeholder-p6': 'e.g., highly detailed, intricate, 4K, hyperrealistic', 'btn-generate': 'Generate Prompt JSON', 'btn-generating': 'Generating...', 'title-output': 'Generated Prompt JSON', 'btn-copy': 'Copy', 'btn-copied': 'Copied!', 'btn-copy-error': 'Error', 'btn-download': 'Download JSON', 'btn-import': 'Import JSON', 'clear-prompt-en': 'Want to start over?', 'btn-clear': 'Clear Form', 'footer-author': 'App made by Raül Torres', 'footer-license-en': 'This work is licensed under a ', 'footer-license-link': 'Creative Commons BY-SA license'
+      },
+      es: {
+        'main-title': 'ArtePrompt', 'main-subtitle': 'Tu asistente para crear prompts de imagen con IA.', 'title-assistant': 'Asistente de Dirección IA (opcional)', 'help-assistant': 'Describe brevemente la escena que quieres crear. La IA interpretará tu idea y rellenará el formulario por ti.', 'placeholder-assistant': 'Ej: Un bosque encantado por la noche, con setas que brillan y un antiguo monolito de piedra en el centro.', 'btn-assistant': 'Crear escena con IA', 'assistant-inprogress': 'Interpretando tu idea...', 'title-p0': 'Analiza una Imagen (Opcional)', 'upload-click': 'Haz clic para subir', 'upload-drag': ' o arrastra una imagen', 'upload-formats': 'PNG, JPG, WEBP', 'analysis-inprogress': 'Analizando imagen...', 'analysis-error': 'Error al analizar la imagen. Inténtalo de nuevo.', 'analysis-error-subject': 'Por favor, rellena al menos el sujeto principal.', 'analysis-error-translation': 'Error al traducir el prompt. Inténtalo de nuevo.', 'title-p1': '1. Sujeto Principal', 'help-p1': 'Describe el elemento central de tu imagen. Sé tan específico como quieras.', 'placeholder-p1': 'Ej: una astronauta flotando en el espacio, mirando la Tierra', 'title-p2': '2. Estilo y Medio', 'label-p2-medium': 'Medio Artístico', 'option-p2-medium-default': 'Selecciona un medio...', 'option-p2-medium1': 'Fotografía', 'option-p2-medium2': 'Pintura al óleo', 'option-p2-medium3': 'Acuarela', 'option-p2-medium4': 'Render 3D', 'option-p2-medium5': 'Pixel Art', 'option-p2-medium6': 'Estilo Anime', 'option-p2-medium7': 'Boceto a carboncillo', 'option-p2-medium8': 'Escultura', 'label-p2-artist': 'Influencia Artística', 'placeholder-p2-artist': 'Ej: al estilo de Studio Ghibli', 'title-p3': '3. Composición y Encuadre', 'label-p3-main': 'Encuadre y Ángulo', 'option-p3-default': 'Selecciona una composición...', 'option-p3-1': 'Primer Plano (Close-up)', 'option-p3-2': 'Plano Medio', 'option-p3-3': 'Plano de Cuerpo Entero', 'option-p3-4': 'Plano General (Gran Angular)', 'option-p3-5': 'Ángulo Bajo (Contrapicado)', 'option-p3-6': 'Ángulo Alto (Picado)', 'option-p3-7': 'Plano Holandés', 'label-p3-details': 'Detalles de Composición', 'placeholder-p3-details': 'Ej: centrado, regla de los tercios...', 'title-p4': '4. Iluminación y Color', 'label-p4-lighting': 'Iluminación', 'option-p4-light-default': 'Selecciona un tipo de luz...', 'option-p4-light1': 'Iluminación Cinematográfica', 'option-p4-light2': 'Iluminación Dramática', 'option-p4-light3': 'Hora Dorada', 'option-p4-light4': 'Luz Suave', 'option-p4-light5': 'Brillo de Neón', 'option-p4-light6': 'Contraluz', 'label-p4-colors': 'Paleta de Colores', 'placeholder-p4-colors': 'Ej: colores vibrantes, paleta pastel', 'title-p5': '5. Dimensiones', 'label-p5-main': 'Relación de Aspecto', 'option-p5-default': 'Selecciona una dimensión...', 'option-p5-1': '16:9 (Horizontal/Paisaje)', 'option-p5-2': '9:16 (Vertical/Retrato)', 'option-p5-3': '1:1 (Cuadrado)', 'option-p5-4': '4:3 (TV Clásica)', 'option-p5-5': '3:2 (Fotografía 35mm)', 'option-p5-6': '21:9 (Cinemascope)', 'label-p5-details': 'Detalles de Dimensiones', 'placeholder-p5-details': 'Ej: panorámico, ultra ancho...', 'title-p6': '6. Detalles Adicionales', 'help-p6': 'Añade cualquier otro modificador o palabra clave para refinar tu imagen.', 'placeholder-p6': 'Ej: altamente detallado, intrincado, 4K, hiperrealista', 'btn-generate': 'Generar Prompt JSON', 'btn-generating': 'Generando...', 'title-output': 'Prompt JSON Generado', 'btn-copy': 'Copiar', 'btn-copied': '¡Copiado!', 'btn-copy-error': 'Error', 'btn-download': 'Descargar JSON', 'btn-import': 'Importar JSON', 'clear-prompt-es': '¿Quieres empezar de nuevo?', 'btn-clear': 'Limpiar Formulario', 'footer-author': 'Aplicación hecha por Raül Torres', 'footer-license-es': 'Esta obra está bajo una ', 'footer-license-link': 'licencia Creative Commons BY-SA'
+      },
+      cat: {
+        'main-title': 'ArtePrompt', 'main-subtitle': "El teu assistent per crear prompts d'imatge amb IA.", 'title-assistant': 'Assistent de Direcció IA (opcional)', 'help-assistant': "Descriu breument l'escena que vols crear. La IA interpretarà la teva idea i omplirà el formulari per tu.", 'placeholder-assistant': "Ex: Un bosc encantat a la nit, amb bolets que brillen i un antic monòlit de pedra al centre.", 'btn-assistant': 'Crear escena amb IA', 'assistant-inprogress': 'Interpretant la teva idea...', 'title-p0': 'Analitza una Imatge (Opcional)', 'upload-click': 'Fes clic per pujar', 'upload-drag': ' o arrossega una imatge', 'upload-formats': 'PNG, JPG, WEBP', 'analysis-inprogress': 'Analitzant imatge...', 'analysis-error': 'Error en analitzar la imatge. Intenta-ho de nou.', 'analysis-error-subject': 'Si us plau, omple almenys el subjecte principal.', 'analysis-error-translation': 'Error en traduir el prompt. Intenta-ho de nou.', 'title-p1': '1. Subjecte Principal', 'help-p1': "Descriu l'element central de la teva imatge. Sigues tan específic com vulguis.", 'placeholder-p1': "Ex: una astronauta surant a l'espai, mirant la Terra", 'title-p2': '2. Estil i Mitjà', 'label-p2-medium': 'Mitjà Artístic', 'option-p2-medium-default': 'Selecciona un mitjà...', 'option-p2-medium1': 'Fotografia', 'option-p2-medium2': "Pintura a l'oli", 'option-p2-medium3': 'Aquarel·la', 'option-p2-medium4': 'Render 3D', 'option-p2-medium5': 'Pixel Art', 'option-p2-medium6': 'Estil Anime', 'option-p2-medium7': 'Esbós amb carbonet', 'option-p2-medium8': 'Escultura', 'label-p2-artist': 'Influència Artística', 'placeholder-p2-artist': "Ex: a l'estil de Studio Ghibli", 'title-p3': '3. Composició i Enquadrament', 'label-p3-main': 'Enquadrament i Angle', 'option-p3-default': 'Selecciona una composició...', 'option-p3-1': 'Primer Pla (Close-up)', 'option-p3-2': 'Pla Mitjà', 'option-p3-3': 'Pla de Cos Sencer', 'option-p3-4': 'Pla General (Gran Angular)', 'option-p3-5': 'Angle Baix (Contrapicat)', 'option-p3-6': 'Angle Alt (Picat)', 'option-p3-7': 'Pla Holandès', 'label-p3-details': 'Detalls de Composició', 'placeholder-p3-details': 'Ex: centrat, regla dels terços...', 'title-p4': '4. Il·luminació i Color', 'label-p4-lighting': 'Il·luminació', 'option-p4-light-default': 'Selecciona un tipus de llum...', 'option-p4-light1': 'Il·luminació Cinematogràfica', 'option-p4-light2': 'Il·luminació Dramàtica', 'option-p4-light3': 'Hora Daurada', 'option-p4-light4': 'Llum Suau', 'option-p4-light5': 'Brillantor de Neó', 'option-p4-light6': 'Contrallum', 'label-p4-colors': 'Paleta de Colors', 'placeholder-p4-colors': 'Ex: colors vibrants, paleta pastel', 'title-p5': '5. Dimensions', 'label-p5-main': "Relació d'Aspecte", 'option-p5-default': 'Selecciona una dimensió...', 'option-p5-1': '16:9 (Horitzontal/Paisatge)', 'option-p5-2': '9:16 (Vertical/Retrat)', 'option-p5-3': '1:1 (Quadrat)', 'option-p5-4': '4:3 (TV Clàssica)', 'option-p5-5': '3:2 (Fotografia 35mm)', 'option-p5-6': '21:9 (Cinemascope)', 'label-p5-details': 'Detalls de Dimensions', 'placeholder-p5-details': 'Ex: panoràmic, ultra ample...', 'title-p6': '6. Detalls Addicionals', 'help-p6': 'Afegeix qualsevol altre modificador o paraula clau per refinar la teva imatge.', 'placeholder-p6': 'Ex: altament detallat, intricat, 4K, hiperrealista', 'btn-generate': 'Generar Prompt JSON', 'btn-generating': 'Generant...', 'title-output': 'Prompt JSON Generat', 'btn-copy': 'Copiar', 'btn-copied': 'Copiat!', 'btn-copy-error': 'Error', 'btn-download': 'Descarregar JSON', 'btn-import': 'Importar JSON', 'clear-prompt-cat': 'Vols començar de nou?', 'btn-clear': 'Netejar Formulari', 'footer-author': 'Aplicació feta per Raül Torres', 'footer-license-cat': 'Aquesta obra està sota una ', 'footer-license-link': 'llicència Creative Commons BY-SA'
+      }
+    };
+
+    // --- Funciones de Utilidad y UI ---
+    function showToast(message, type = 'error') {
+      errorMessage.textContent = message;
+      errorToast.classList.remove('opacity-0', '-translate-y-3');
+      errorToast.classList.add('opacity-100', 'translate-y-0');
+      errorToast.classList.toggle('bg-red-500', type === 'error');
+      errorToast.classList.toggle('bg-emerald-600', type === 'success');
+      setTimeout(() => {
+        errorToast.classList.add('opacity-0', '-translate-y-3');
+        errorToast.classList.remove('opacity-100', 'translate-y-0');
+      }, 3500);
+    }
+    function showError(message) { showToast(message, 'error'); }
+
+    function setLanguage(lang) {
+      const langData = translations[lang];
+      document.querySelectorAll('[data-lang]').forEach(el => {
+        const key = el.getAttribute('data-lang');
+        if (langData[key]) {
+          if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+            el.placeholder = langData[key];
+          } else {
+            el.innerHTML = langData[key];
+          }
+        }
+      });
+      const elementsToToggle = ['clear-prompt', 'footer-license'];
+        elementsToToggle.forEach(key => {
+        document.querySelectorAll(`[data-lang^="${key}-"]`).forEach(el => el.classList.add('hidden'));
+        const elToShow = document.querySelector(`[data-lang="${key}-${lang}"]`);
+        if (elToShow) elToShow.classList.remove('hidden');
+      });
+      langEnBtn.classList.toggle('active', lang === 'en');
+      langEsBtn.classList.toggle('active', lang === 'es');
+      langCatBtn.classList.toggle('active', lang === 'cat');
+      localStorage.setItem('preferredLanguage', lang);
+    }
+
+    function updateFieldStyle(field) {
+      if (field.value && field.value.trim() !== '') {
+        field.classList.add('has-content');
+      } else {
+        field.classList.remove('has-content');
+      }
+      updateProgress();
+      persistForm(); // Persist on every update
+    }
+
+    function getFormData() {
+      return {
+        subject: document.getElementById('subject').value.trim(),
+        medium: document.getElementById('style-medium').value,
+        artist_influence: document.getElementById('style-artist').value.trim(),
+        framing: document.getElementById('composition').value,
+        framing_details: document.getElementById('composition-details').value.trim(),
+        dimensions: document.getElementById('dimensions').value,
+        dimensions_details: document.getElementById('dimensions-details').value.trim(),
+        lighting: document.getElementById('lighting').value,
+        color_palette: document.getElementById('colors').value.trim(),
+        details: document.getElementById('details').value.trim(),
+      };
+    }
+
+    function updateProgress() {
+      const data = getFormData();
+      const keys = Object.keys(data);
+      const filled = keys.filter(k => (data[k]||'').toString().trim().length > 0).length;
+      const pct = Math.max(8, Math.round((filled / keys.length) * 100));
+      progressBar.style.width = pct + '%';
+    }
+
+    function updateCounters() {
+      const s = document.getElementById('subject');
+      if (s) { subjectCounter.textContent = (s.value||'').length; }
+      const words = (aiAssistantInput.value||'').trim().split(/\s+/).filter(Boolean).length;
+      document.getElementById('assistant-counter').textContent = `${words} ${words === 1 ? 'palabra' : 'palabras'}`;
+    }
+
+    // --- Persistencia con Firestore ---
+    async function persistForm() {
+        if (!userId || !db) return; // Don't save if Firebase isn't ready
+        try {
+            const formData = getFormData();
+            const docRef = doc(db, 'artifacts', appId, 'users', userId, 'arteprompt_form', 'latest');
+            await setDoc(docRef, formData, { merge: true });
+        } catch (error) {
+            console.error("Error saving form to Firestore: ", error);
+        }
+    }
+
+    async function restoreForm() {
+        if (!userId || !db) return;
+        try {
+            const docRef = doc(db, 'artifacts', appId, 'users', userId, 'arteprompt_form', 'latest');
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists()) {
+                const saved = docSnap.data();
+                if (!saved) return;
+                
+                const map = {
+                  subject: 'subject', medium: 'style-medium', artist_influence: 'style-artist',
+                  framing: 'composition', framing_details: 'composition-details',
+                  dimensions: 'dimensions', dimensions_details: 'dimensions-details',
+                  lighting: 'lighting', color_palette: 'colors', details: 'details'
+                };
+                Object.entries(map).forEach(([k,id]) => {
+                  if (typeof saved[k] !== 'undefined' && saved[k] !== null) {
+                    const el = document.getElementById(id);
+                    if (el) { el.value = saved[k]; updateFieldStyle(el); }
+                  }
+                });
+                console.log("Form restored from Firestore.");
+            } else {
+                console.log("No previous form data found in Firestore.");
+            }
+        } catch (error) {
+            console.error("Error restoring form from Firestore: ", error);
+            showError("No se pudo cargar el formulario guardado.");
+        } finally {
+            updateProgress();
+            updateCounters();
+        }
+    }
+
+    // --- IA y Traducción ---
+    async function translateObjectValues(obj) {
+      const valuesToTranslate = Object.values(obj).filter(Boolean);
+      if (valuesToTranslate.length === 0) return {};
+      const separator = '|||';
+      const textToTranslate = valuesToTranslate.join(separator);
+      const prompt = `Translate the following list of terms to English. The terms are separated by "${separator}". Keep the same separator in your response. Do not add any extra formatting, numbering, or explanations. Maintain the original order:\n${textToTranslate}`;
+      const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+      // --- IMPORTANT ---
+      // The API key will be automatically provided in the execution environment.
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+      const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (!response.ok) { throw new Error(`API request failed: ${response.status}`); }
+      const result = await response.json();
+      if (result.candidates?.[0]?.content?.parts?.[0]?.text) {
+        const translatedText = result.candidates[0].content.parts[0].text;
+        const translatedValues = translatedText.split(separator);
+        const translatedObj = {}; let i = 0;
+        for (const key in obj) { if (obj[key]) { translatedObj[key] = translatedValues[i] ? translatedValues[i].trim() : ''; i++; } }
+        return translatedObj;
+      } else { throw new Error('Invalid API response structure'); }
+    }
+
+    async function handleAIAssistantFill() {
+      const userText = aiAssistantInput.value.trim();
+      if (!userText) return;
+      assistantLoader.classList.remove('hidden');
+      const currentLang = localStorage.getItem('preferredLanguage') || 'es';
+      const analysisLang = currentLang === 'cat' ? 'catalán' : (currentLang === 'en' ? 'english' : 'español');
+      const prompt = `Analiza la siguiente descripción de una escena: "${userText}". Extrae la información y rellena los siguientes campos en ${analysisLang}. Devuelve SÓLO un objeto JSON válido con estas claves: "subject", "artist_influence", "composition_details", "color_palette", "dimensions_details", "details".`;
+      try {
+        const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } };
+        // --- IMPORTANT ---
+        // The API key will be automatically provided in the execution environment.
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+        const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!response.ok) throw new Error(`API request failed: ${response.status}`);
+        const result = await response.json();
+        if (result.candidates?.[0]?.content?.parts?.[0]?.text) {
+          const jsonText = result.candidates[0].content.parts[0].text;
+          const parsedData = JSON.parse(jsonText);
+          document.getElementById('subject').value = parsedData.subject || '';
+          document.getElementById('style-artist').value = parsedData.artist_influence || '';
+          document.getElementById('composition-details').value = parsedData.composition_details || '';
+          document.getElementById('colors').value = parsedData.color_palette || '';
+          document.getElementById('dimensions-details').value = parsedData.dimensions_details || '';
+          document.getElementById('details').value = parsedData.details || '';
+          document.querySelectorAll('.form-textarea, .form-input').forEach(updateFieldStyle);
+          updateCounters();
+        } else { throw new Error('Invalid API response structure'); }
+      } catch (error) {
+        console.error('Error with AI Assistant:', error);
+        showError(translations[(localStorage.getItem('preferredLanguage')||'es')]['analysis-error']);
+      } finally { assistantLoader.classList.add('hidden'); }
+    }
+
+    async function analyzeImageAndFillForm(base64ImageData) {
+      analysisLoader.classList.remove('hidden');
+      const currentLang = localStorage.getItem('preferredLanguage') || 'es';
+      const analysisLang = currentLang === 'cat' ? 'catalán' : (currentLang === 'en' ? 'english' : 'español');
+      const prompt = `Analiza esta imagen y describe sus componentes en ${analysisLang}. Proporciona una descripción para los siguientes campos en un formato JSON válido: "subject" (descripción detallada del sujeto y la escena), "artist_influence" (describe el estilo artístico, mencionando artistas o movimientos si es posible), "color_palette" (describe los colores dominantes y el ambiente general), y "details" (menciona detalles técnicos o palabras clave como '4k', 'hyperrealistic', 'intricate'). Asegúrate de que la salida sea solo el objeto JSON, sin texto adicional ni markdown.`;
+      try {
+        const payload = { contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: 'image/jpeg', data: base64ImageData } }] }], generationConfig: { responseMimeType: 'application/json' } };
+        // --- IMPORTANT ---
+        // The API key will be automatically provided in the execution environment.
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+        const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!response.ok) throw new Error(`API request failed: ${response.status}`);
+        const result = await response.json();
+        if (result.candidates?.[0]?.content?.parts?.[0]?.text) {
+          const jsonText = result.candidates[0].content.parts[0].text;
+          const parsedData = JSON.parse(jsonText);
+          document.getElementById('subject').value = parsedData.subject || '';
+          document.getElementById('style-artist').value = parsedData.artist_influence || '';
+          document.getElementById('colors').value = parsedData.color_palette || '';
+          document.getElementById('details').value = parsedData.details || '';
+          document.querySelectorAll('.form-textarea, .form-input').forEach(updateFieldStyle);
+          updateCounters();
+        } else { throw new Error('Invalid API response structure'); }
+      } catch (error) {
+        console.error('Error analyzing image:', error);
+        showError(translations[(localStorage.getItem('preferredLanguage')||'es')]['analysis-error']);
+      } finally { analysisLoader.classList.add('hidden'); }
+    }
+
+    // --- Handlers de Eventos Principales ---
+    async function handleGenerate() {
+      const originalHTML = generateBtn.innerHTML;
+      const currentLang = localStorage.getItem('preferredLanguage') || 'es';
+      generateBtn.innerHTML = `<span>${translations[currentLang]['btn-generating']}</span><div class="loader"></div>`;
+      generateBtn.disabled = true;
+      try {
+        if (aiAssistantInput.value.trim()) { await handleAIAssistantFill(); }
+        const formData = getFormData();
+        if (!formData.subject) { showError(translations[currentLang]['analysis-error-subject']); return; }
+        const translatedData = await translateObjectValues(formData);
+        const finalJson = { prompt: { subject: translatedData.subject, style: { medium: translatedData.medium, artist_influence: translatedData.artist_influence }, composition: { framing: translatedData.framing, details: translatedData.framing_details }, dimensions: { aspect_ratio: translatedData.dimensions, details: translatedData.dimensions_details }, environment: { lighting: translatedData.lighting, color_palette: translatedData.color_palette }, details: translatedData.details } };
+        const cleanJson = JSON.parse(JSON.stringify(finalJson), (key, value) => { if (value === null || value === '' || value === undefined) return undefined; if (typeof value === 'object' && Object.keys(value).length === 0) return undefined; return value; });
+        jsonOutput.textContent = JSON.stringify(cleanJson, null, 2);
+        outputSection.classList.remove('hidden');
+        outputSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast('¡Listo! Prompt generado.', 'success');
+      } catch (error) {
+        console.error('Error in handleGenerate:', error);
+        showError(translations[(localStorage.getItem('preferredLanguage')||'es')]['analysis-error-translation']);
+      } finally {
+        generateBtn.innerHTML = originalHTML; generateBtn.disabled = false;
+        persistForm(); // Save state after generation
+      }
+    }
+
+    function handleClear(e) {
+      if (e) e.preventDefault();
+      document.querySelectorAll('.form-input, .form-select, .form-textarea').forEach(el => { el.value = ''; updateFieldStyle(el); });
+      outputSection.classList.add('hidden'); jsonOutput.textContent = '';
+      imagePreview.src = ''; imagePreview.classList.add('hidden'); uploadPrompt.classList.remove('hidden'); imageUpload.value = '';
+      updateCounters(); 
+      persistForm(); // This will now save the cleared state to Firestore
+      showToast('Formulario limpio', 'success');
+    }
+
+    function handleCopy() {
+        const textToCopy = jsonOutput.textContent;
+        if (!textToCopy) return;
+
+        // Use the older document.execCommand for broader compatibility in restricted environments
+        const textArea = document.createElement("textarea");
+        textArea.value = textToCopy;
+        textArea.style.position = "fixed"; // Avoid scrolling to bottom
+        textArea.style.opacity = "0";
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+
+        try {
+            const successful = document.execCommand('copy');
+            const currentLang = localStorage.getItem('preferredLanguage') || 'es';
+            if (successful) {
+                copyBtn.textContent = translations[currentLang]['btn-copied'];
+                showToast('Copiado al portapapeles', 'success');
+            } else {
+                 copyBtn.textContent = translations[currentLang]['btn-copy-error'];
+                 showError('No se pudo copiar.');
+            }
+        } catch (err) {
+            console.error('Fallback copy failed: ', err);
+            const currentLang = localStorage.getItem('preferredLanguage') || 'es';
+            copyBtn.textContent = translations[currentLang]['btn-copy-error'];
+            showError('Error al copiar.');
+        }
+
+        document.body.removeChild(textArea);
+        
+        const currentLang = localStorage.getItem('preferredLanguage') || 'es';
+        setTimeout(() => { copyBtn.textContent = translations[currentLang]['btn-copy']; }, 1800);
+    }
+
+    function handleDownload() {
+      if (!jsonOutput.textContent) { showError('No hay JSON para descargar.'); return; }
+      const blob = new Blob([jsonOutput.textContent], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `arteprompt_${Date.now()}.json`; document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function handleImport(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          const p = (data.prompt || {});
+          const map = {
+            subject: p.subject, medium: p.style?.medium, artist_influence: p.style?.artist_influence,
+            framing: p.composition?.framing, framing_details: p.composition?.details,
+            dimensions: p.dimensions?.aspect_ratio, dimensions_details: p.dimensions?.details,
+            lighting: p.environment?.lighting, color_palette: p.environment?.color_palette,
+            details: p.details,
+          };
+          const ids = {
+            subject: 'subject', medium: 'style-medium', artist_influence: 'style-artist',
+            framing: 'composition', framing_details: 'composition-details',
+            dimensions: 'dimensions', dimensions_details: 'dimensions-details',
+            lighting: 'lighting', color_palette: 'colors', details: 'details'
+          };
+          Object.entries(ids).forEach(([k,id]) => { const el = document.getElementById(id); if (el && typeof map[k] !== 'undefined') { el.value = map[k] || ''; updateFieldStyle(el); } });
+          showToast('JSON importado 🎉', 'success');
+        } catch (err) { console.error(err); showError('JSON inválido.'); }
+      };
+      reader.readAsText(file);
+    }
+
+    function handleFileSelect(file) {
+      if (file && file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          imagePreview.src = e.target.result; imagePreview.classList.remove('hidden'); uploadPrompt.classList.add('hidden');
+          const base64String = e.target.result.split(',')[1]; analyzeImageAndFillForm(base64String);
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    // --- Inicialización de la Aplicación ---
+    document.addEventListener('DOMContentLoaded', () => {
+      // Set language based on localStorage or browser preference
+      let preferredLanguage = localStorage.getItem('preferredLanguage');
+      if (!preferredLanguage) {
+          const browserLang = navigator.language.split('-')[0];
+          if (['en', 'es', 'cat'].includes(browserLang)) {
+              preferredLanguage = browserLang;
+          } else {
+              preferredLanguage = 'es'; // Default fallback to Spanish
+          }
+      }
+      setLanguage(preferredLanguage);
+
+      // Initialize Firebase and dependent logic
+      async function initializeFirebase() {
+        try {
+          // These variables are provided by the environment
+          const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+          appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+          if (!firebaseConfig) {
+            throw new Error("Firebase config is missing. Persistence will be disabled.");
+          }
+
+          const app = initializeApp(firebaseConfig);
+          db = getFirestore(app);
+          auth = getAuth(app);
+          setLogLevel('debug');
+
+          onAuthStateChanged(auth, async (user) => {
+            if (user) {
+              userId = user.uid;
+              console.log("User authenticated with UID:", userId);
+              await restoreForm(); // Restore form data for the authenticated user
+            } else {
+              // No user is signed in, attempt to sign in
+              try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                  await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                  await signInAnonymously(auth);
+                }
+              } catch (authError) {
+                console.error("Authentication failed:", authError);
+                showError("Error de autenticación. No se podrán guardar los cambios.");
+              }
+            }
+          });
+        } catch (error) {
+          console.error("Firebase initialization failed:", error);
+          showError("Error al iniciar la base de datos. Los cambios no se guardarán.");
+        }
+      }
+
+      initializeFirebase();
+
+      // Setup all UI listeners
+      generateBtn.addEventListener('click', handleGenerate);
+      clearBtn.addEventListener('click', handleClear);
+      clearBtnHeader.addEventListener('click', handleClear);
+      copyBtn.addEventListener('click', handleCopy);
+      aiAssistantBtn.addEventListener('click', handleAIAssistantFill);
+      downloadBtn.addEventListener('click', handleDownload);
+      importInput.addEventListener('change', (e)=> handleImport(e.target.files[0]));
+      langEnBtn.addEventListener('click', () => setLanguage('en'));
+      langEsBtn.addEventListener('click', () => setLanguage('es'));
+      langCatBtn.addEventListener('click', () => setLanguage('cat'));
+
+      // Listeners for form fields to trigger style updates, counters, and persistence
+      document.querySelectorAll('.form-input, .form-textarea, .form-select').forEach(field => {
+        updateFieldStyle(field);
+        field.addEventListener('input', () => { updateFieldStyle(field); updateCounters(); });
+        field.addEventListener('change', () => { updateFieldStyle(field); updateCounters(); });
+      });
+
+      // Listeners for suggestion chips
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-value]');
+        if (!btn) return;
+        const value = btn.getAttribute('data-value');
+        const section = btn.closest('div.grid > div, div.mt-2');
+        const select = section && section.querySelector('select');
+        if (select) {
+          select.value = value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+      
+      // Listeners for image drag & drop
+      ;['dragenter','dragover','dragleave','drop'].forEach(evt => imagePreviewContainer.addEventListener(evt, (e)=>{ e.preventDefault(); e.stopPropagation(); }, false));
+      ;['dragenter','dragover'].forEach(evt => imagePreviewContainer.addEventListener(evt, ()=>{ imagePreviewContainer.classList.add('dragging'); }, false));
+      ;['dragleave','drop'].forEach(evt => imagePreviewContainer.addEventListener(evt, ()=>{ imagePreviewContainer.classList.remove('dragging'); }, false));
+      imagePreviewContainer.addEventListener('drop', (e) => { const dt = e.dataTransfer; const files = dt.files; handleFileSelect(files[0]); });
+      imageUpload.addEventListener('change', (e) => { handleFileSelect(e.target.files[0]); });
+
+      // Listeners for keyboard shortcuts
+      document.addEventListener('keydown', (e) => {
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && e.key.toLowerCase() === 'enter') { e.preventDefault(); handleGenerate(); }
+        if (mod && e.key.toLowerCase() === 'l') { e.preventDefault(); handleClear(); }
+      });
+
+      // Listener for AI assistant input counter
+      aiAssistantInput.addEventListener('input', updateCounters);
+    });
+  </script>
+</body>
+</html>

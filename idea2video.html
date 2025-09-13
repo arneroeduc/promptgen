@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Idea2Video - Generador de Guiones con IA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #050B17;
+        }
+        .glass-card {
+            border-radius: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: linear-gradient(to bottom, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0));
+            backdrop-filter: blur(20px);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
+        }
+        .hidden {
+            display: none;
+        }
+        .fade-in {
+            animation: fadeIn 0.4s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .loader-spin {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <div id="app" class="min-h-screen flex flex-col">
+        <main class="flex-grow mx-auto max-w-7xl px-4 py-8 md:py-12 w-full">
+            <div id="language-switcher" class="flex justify-center items-center gap-2 mb-4"></div>
+            <div id="app-container" class="transition-opacity duration-300"></div>
+        </main>
+        <footer id="app-footer" class="text-center text-xs text-white/40 py-6 px-4"></footer>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- App State ---
+        const state = {
+            language: 'es',
+            view: 'form', // 'form' or 'editor'
+            isLoadingScript: false,
+            videoData: null,
+            error: null,
+            activeScene: 0,
+            prompt: '',
+            duration: '30-60s',
+            customDuration: '',
+            shotCount: '3',
+            customShotCount: '',
+            style: 'Cinematográfico',
+            customStyle: '',
+            isCopied: false,
+            isDownloadingPdf: false,
+            isSaving: false,
+            isSaved: false,
+            db: null,
+            auth: null,
+            userId: null,
+            savedScripts: [],
+        };
+        
+        // --- Translations ---
+        const translations = {
+            es: { pageTitle: "Idea2Video", pageSubtitle: "Convierte tus ideas en guiones de vídeo con IA", yourIdea: "Tu idea", maxLength: "Máx. 1500 caracteres", placeholder: "Ej: Un zorro robot explorando un bosque de neón por la noche.", duration: "Duración", durationPlaceholder: "Más de 10 min...", shotCount: "Número de planos", shotCountPlaceholder: "Más de 10...", style: "Estilo", stylePlaceholder: "Estilo personalizado...", errorPrompt: "Por favor, introduce una idea para el vídeo.", errorApi: "No se pudo generar el guion. Inténtalo de nuevo.", generateButton: "Generar guion", generatingButton: "Generando guion...", exampleButton: "Usar ejemplo", back: "Volver", shots: "planos", copy: "Copiar", copied: "¡Copiado!", downloadPdf: "Descargar PDF", generatingPdf: "Generando...", plot: "Argumento", sfx: "Efectos de sonido", visuals: "Elementos visuales", dialogue: "Diálogo", selectShot: "Selecciona un plano.", loadingScript: "Cargando guion...", footerBy: "Aplicación hecha por Raül Torres", footerLicense: "Esta obra está bajo una licencia Creative Commons BY-SA.", examplePrompt: 'Una viajera en el tiempo intenta dejar un mensaje a su yo del pasado usando postales.', saveScript: "Guardar", savingScript: "Guardando...", saved: "Guardado", savedScriptsTitle: "Guiones guardados", loadScript: "Cargar", },
+            cat: { pageTitle: "Idea2Video", pageSubtitle: "Converteix les teves idees en guions de vídeo amb IA", yourIdea: "La teva idea", maxLength: "Màx. 1500 caràcters", placeholder: "Ex: Una guineu robot explorant un bosc de neó a la nit.", duration: "Durada", durationPlaceholder: "Més de 10 min...", shotCount: "Nombre de plans", shotCountPlaceholder: "Més de 10...", style: "Estil", stylePlaceholder: "Estil personalitzat...", errorPrompt: "Si us plau, introdueix una idea per al vídeo.", errorApi: "No s'ha pogut generar el guió. Torna-ho a provar.", generateButton: "Generar guió", generatingButton: "Generant guió...", exampleButton: "Utilitzar exemple", back: "Tornar", shots: "plans", copy: "Copiar", copied: "Copiat!", downloadPdf: "Descarregar PDF", generatingPdf: "Generant...", plot: "Argument", sfx: "Efectes de so", visuals: "Elements visuals", dialogue: "Diàleg", selectShot: "Selecciona un pla.", loadingScript: "Carregant guió...", footerBy: "Aplicació feta per Raül Torres", footerLicense: "Aquesta obra està sota una llicència Creative Commons BY-SA.", examplePrompt: 'Una viatgera en el temps intenta deixar un missatge al seu jo del passat fent servir postals.', saveScript: "Desar", savingScript: "Desant...", saved: "Desat", savedScriptsTitle: "Guions desats", loadScript: "Carregar", },
+            en: { pageTitle: "Idea2Video", pageSubtitle: "Turn your ideas into video scripts with AI", yourIdea: "Your Idea", maxLength: "Max. 1500 characters", placeholder: "E.g., A robot fox exploring a neon forest at night.", duration: "Duration", durationPlaceholder: "More than 10 min...", shotCount: "Number of shots", shotCountPlaceholder: "More than 10...", style: "Style", stylePlaceholder: "Custom style...", errorPrompt: "Please enter an idea for the video.", errorApi: "Could not generate the script. Please try again.", generateButton: "Generate Script", generatingButton: "Generating script...", exampleButton: "Use Example", back: "Back", shots: "shots", copy: "Copy", copied: "Copied!", downloadPdf: "Download PDF", generatingPdf: "Generating...", plot: "Plot", sfx: "Sound Effects", visuals: "Visuals", dialogue: "Dialogue", selectShot: "Select a shot.", loadingScript: "Loading script...", footerBy: "Application made by Raül Torres", footerLicense: "This work is licensed under a Creative Commons BY-SA license.", examplePrompt: 'A time traveler tries to leave a message for her past self using postcards.', saveScript: "Save", savingScript: "Saving...", saved: "Saved", savedScriptsTitle: "Saved Scripts", loadScript: "Load", }
+        };
+
+        // --- Lucide Icons (SVG) ---
+        const icons = {
+            Sparkles: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 4.2-4.2 1.9 4.2 1.9 1.9 4.2 1.9-4.2 4.2-1.9-4.2-1.9L12 3Z"/><path d="M5 22v-4.8"/><path d="M19 22v-4.8"/><path d="M22 5h-4.8"/><path d="M7.8 5H3"/></svg>`,
+            Film: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M21 7.5h-4"/><path d="M21 16.5h-4"/></svg>`,
+            Type: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>`,
+            ArrowLeft: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>`,
+            LoaderCircle: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`,
+            Layers: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.84l8.57 3.91a2 2 0 0 0 1.66 0l8.57-3.91a1 1 0 0 0 0-1.84Z"/><path d="m22 17.65-8.57-3.91a2 2 0 0 0-1.66 0L3.2 17.65a1 1 0 0 0 0 1.84l8.57 3.91a2 2 0 0 0 1.66 0l8.57-3.91a1 1 0 0 0 0-1.84Z"/></svg>`,
+            Check: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+            Timer: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="M12 14v-4"/><circle cx="12" cy="14" r="8"/></svg>`,
+            Palette: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.47-1.125-.29-.289-.68-.47-1.128-.47H10c-.61 0-1.17-.25-1.56-.66-.39-.4-.64-.96-.64-1.56 0-.6.25-1.17.64-1.56.39-.41.95-.66 1.56-.66h2c.61 0 1.17.25 1.56.66.39.4.64.96.64 1.56 0 .6-.25 1.17-.64 1.56-.39.41-.95.66-1.56.66h-1.01c-.63 0-1.2.25-1.61.66-.4.41-.65.97-.65 1.57 0 .6.25 1.17.65 1.57.4.41.98.66 1.61.66H12c5.5 0 10-4.5 10-10S17.5 2 12 2Z"/></svg>`,
+            ListOrdered: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>`,
+            ChevronRight: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
+            Copy: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`,
+            Download: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>`,
+            Wand2: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 21 1.65-1.65a2.82 2.82 0 1 1 4 4L3 21"/><path d="m21 3-1.65 1.65a2.82 2.82 0 1 0-4 4L21 3"/></svg>`,
+            NotebookPen: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M18.4 2.6a2.17 2.17 0 0 1 3 3L16 11l-4 1 1-4Z"/></svg>`,
+            Save: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg>`,
+            History: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>`,
+        };
+
+        const getIcon = (name, className = '') => {
+            const svg = icons[name] || '';
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = svg;
+            const svgEl = tempDiv.firstChild;
+            if (svgEl) {
+                svgEl.setAttribute('class', className);
+            }
+            return svgEl ? svgEl.outerHTML : '';
+        };
+
+        // --- UI Components / Render Functions ---
+        const getT = () => translations[state.language];
+
+        const renderApp = () => {
+            const T = getT();
+            document.documentElement.lang = state.language;
+            
+            // Background
+            const bgContainer = document.createElement('div');
+            bgContainer.className = 'pointer-events-none fixed inset-0 -z-10';
+            bgContainer.innerHTML = `
+                <div class="absolute inset-0 bg-[radial-gradient(1000px_500px_at_10%_-20%,rgba(99,102,241,0.12),transparent),radial-gradient(800px_400px_at_90%_120%,rgba(236,72,153,0.12),transparent)]"></div>
+                <div class="absolute inset-0 opacity-[0.08]" style="background-image: url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2248%22 height=%2248%22 viewBox=%220 0 48 48%22%3E%3Cpath fill=%22white%22 fill-opacity=%220.4%22 d=%22M0 47h48v1H0zM47 0h1v48h-1z%22/%3E%3C/svg%3E')"></div>
+            `;
+            if (!document.querySelector('.pointer-events-none.fixed')) {
+                 document.body.prepend(bgContainer);
+            }
+
+            // Language Switcher
+            const langContainer = document.getElementById('language-switcher');
+            langContainer.innerHTML = ['es', 'cat', 'en'].map(lang => `
+                <button data-lang="${lang}" class="lang-btn px-4 py-2 text-sm font-semibold rounded-lg transition ${state.language === lang ? 'bg-indigo-500 text-white' : 'bg-white/5 text-white/70 hover:bg-white/10'}">
+                    ${lang.toUpperCase()}
+                </button>
+            `).join('');
+
+            // Footer
+            document.getElementById('app-footer').innerHTML = `
+                <p>${T.footerBy}</p>
+                <p>
+                    ${T.footerLicense.split('Creative Commons BY-SA')[0]}
+                    <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" class="underline hover:text-white/60">
+                        Creative Commons BY-SA
+                    </a>.
+                </p>
+            `;
+
+            const appContainer = document.getElementById('app-container');
+            appContainer.innerHTML = ''; // Clear previous content
+            appContainer.classList.add('fade-in');
+
+            if (state.view === 'form') {
+                appContainer.innerHTML = renderFormView();
+                attachFormListeners();
+            } else if (state.view === 'editor') {
+                if (state.videoData) {
+                    appContainer.innerHTML = renderEditorView();
+                    attachEditorListeners();
+                } else {
+                    appContainer.innerHTML = renderLoadingView(T.loadingScript);
+                }
+            }
+            
+            setTimeout(() => appContainer.classList.remove('fade-in'), 400);
+
+            // Attach language switcher listeners
+            document.querySelectorAll('.lang-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    state.language = e.target.dataset.lang;
+                    renderApp(); // Re-render everything
+                });
+            });
+        };
+        
+        const renderFormView = () => {
+            const T = getT();
+            return `
+                <div class="w-full max-w-4xl mx-auto">
+                    <div class="glass-card p-8 md:p-10">
+                        <div class="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-r from-indigo-600/20 via-violet-600/20 to-fuchsia-600/20 p-6 shadow-inner">
+                            <div class="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-fuchsia-500/30 blur-3xl"></div>
+                            <div class="pointer-events-none absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-indigo-500/30 blur-3xl"></div>
+                            <div class="relative z-10 text-center">
+                                <h1 class="text-4xl md:text-5xl font-black tracking-tight text-white">
+                                    <span class="inline-flex items-center gap-3">
+                                        ${getIcon('Film', 'w-9 h-9 text-indigo-300')}
+                                        ${T.pageTitle}
+                                    </span>
+                                </h1>
+                                <p class="mt-2 text-white/70">${T.pageSubtitle}</p>
+                            </div>
+                        </div>
+
+                        <div class="mt-8 grid gap-6">
+                            <div>
+                                <div class="flex items-center justify-between">
+                                    <label for="idea" class="text-sm font-medium text-white/80">${T.yourIdea}</label>
+                                    <span class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/80">${T.maxLength}</span>
+                                </div>
+                                <div class="relative mt-2">
+                                    <textarea id="idea" placeholder="${T.placeholder}" class="w-full rounded-xl bg-[#0B1220]/70 border border-white/10 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-indigo-500/70 focus:border-indigo-500/70 transition shadow-inner shadow-black/20 h-44 resize-none p-4 leading-relaxed" maxlength="1500">${state.prompt}</textarea>
+                                    <div class="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/5"></div>
+                                    <div id="char-count" class="absolute bottom-2 right-3 text-xs text-white/50">${state.prompt.length}/1500</div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                ${renderSelectWithOptions('duration', T.duration, 'Timer', state.duration, ['15-30s', '30-60s', '1-2min', '2-3min', '3-5min', '5-10min'], state.customDuration, T.durationPlaceholder)}
+                                ${renderSelectWithOptions('shotCount', T.shotCount, 'ListOrdered', state.shotCount, [...Array(10)].map((_, i) => i + 1), state.customShotCount, T.shotCountPlaceholder)}
+                                ${renderSelectWithOptions('style', T.style, 'Palette', state.style, ['Cinematográfico', 'Animación 3D', 'Documental', 'Anime', 'Fantasía', 'Ciencia Ficción', 'Terror', 'Comedia', 'Noir', 'Vaporwave'], state.customStyle, T.stylePlaceholder)}
+                            </div>
+
+                            <div id="error-container" class="${state.error ? '' : 'hidden'} rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">${state.error || ''}</div>
+
+                            <div class="flex flex-col sm:flex-row gap-3">
+                                <button id="generate-btn" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl font-semibold transition-all active:scale-[.99] disabled:opacity-60 disabled:cursor-not-allowed bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 hover:from-indigo-400 hover:via-violet-400 hover:to-fuchsia-400 text-white shadow-lg shadow-indigo-500/20">
+                                    ${getIcon('Wand2', 'w-5 h-5')} ${T.generateButton}
+                                </button>
+                                <button id="example-btn" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl font-semibold transition-all active:scale-[.99] disabled:opacity-60 disabled:cursor-not-allowed bg-white/5 hover:bg-white/10 text-white border border-white/10 shadow-sm">
+                                    ${getIcon('NotebookPen', 'h-5 w-5')} ${T.exampleButton}
+                                </button>
+                            </div>
+                            
+                            <div id="loading-bar-container" class="${state.isLoadingScript ? '' : 'hidden'} h-1 w-full overflow-hidden rounded-full bg-white/5">
+                                <div class="h-full w-1/2 bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" style="animation: loading-progress 1.4s linear infinite;"></div>
+                                <style> @keyframes loading-progress { from { transform: translateX(-100%); } to { transform: translateX(200%); } } </style>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    ${state.savedScripts.length > 0 ? `
+                        <div class="mt-8">
+                            ${renderSavedScriptsList(state.savedScripts)}
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        };
+
+        const renderSelectWithOptions = (id, label, iconName, selectedValue, options, customValue, customPlaceholder) => {
+            const T = getT();
+            return `
+                <div>
+                    <label class="block text-sm font-medium text-white/80 mb-2 flex items-center gap-2">${getIcon(iconName, 'h-4 w-4 text-indigo-300')} ${label}</label>
+                    <select id="${id}" class="w-full rounded-xl bg-[#0B1220]/70 border border-white/10 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-indigo-500/70 focus:border-indigo-500/70 transition shadow-inner shadow-black/20 p-3">
+                        ${options.map(o => `<option ${o === selectedValue ? 'selected' : ''}>${o}</option>`).join('')}
+                    </select>
+                    <input type="text" id="custom-${id}" value="${customValue}" placeholder="${customPlaceholder}" class="w-full rounded-xl bg-[#0B1220]/70 border border-white/10 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-indigo-500/70 focus:border-indigo-500/70 transition shadow-inner shadow-black/20 p-3 mt-2" />
+                </div>
+            `;
+        };
+
+        const renderSavedScriptsList = (scripts) => {
+            const T = getT();
+            return `
+                <div class="glass-card p-6 md:p-8">
+                    <div class="flex items-center gap-3">
+                        <div class="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/5">
+                            ${getIcon('History', 'h-5 w-5 text-indigo-300')}
+                        </div>
+                        <h3 class="text-base font-semibold tracking-wide text-white/90">${T.savedScriptsTitle}</h3>
+                    </div>
+                    <div class="mt-4 space-y-3 max-h-60 overflow-y-auto pr-2">
+                        ${scripts.map((script, index) => `
+                            <div class="flex items-center justify-between gap-3 p-4 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-white/90 truncate">${script.title}</p>
+                                    <p class="text-xs text-white/50">${new Date((script.createdAt?.seconds ?? 0) * 1000).toLocaleString()}</p>
+                                </div>
+                                <button data-script-index="${index}" class="load-script-btn inline-flex items-center justify-center gap-2 px-4 py-2 rounded-2xl font-semibold transition-all active:scale-[.99] bg-white/5 hover:bg-white/10 text-white border border-white/10 shadow-sm text-sm">
+                                    ${T.loadScript}
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        };
+        
+        const renderEditorView = () => {
+            const T = getT();
+            const { videoData, activeScene } = state;
+            const currentSceneData = videoData.scenes[activeScene];
+            const progress = ((activeScene + 1) / videoData.scenes.length) * 100;
+            return `
+                <div class="w-full max-w-7xl mx-auto h-[calc(100vh-150px)]">
+                    <div class="glass-card flex h-full flex-col overflow-hidden">
+                        <div class="relative flex items-center justify-between border-b border-white/10 px-4 py-3 md:px-6 md:py-4">
+                            <div class="flex items-center gap-3">
+                                <button id="back-btn" class="group rounded-xl border border-white/10 bg-white/5 p-2 hover:bg-white/10 transition" title="${T.back}">
+                                    ${getIcon('ArrowLeft', 'h-5 w-5 text-white/80 group-hover:text-white')}
+                                </button>
+                                <h2 class="max-w-[30vw] truncate text-lg md:text-xl font-bold text-white/90">${videoData.title}</h2>
+                                <span class="ml-1 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/80">${videoData.scenes.length} ${T.shots}</span>
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                <button id="save-btn" class="min-w-[110px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl font-semibold transition-all active:scale-[.99] disabled:opacity-60 disabled:cursor-not-allowed bg-white/5 hover:bg-white/10 text-white border border-white/10 shadow-sm">
+                                    ${getIcon('Save', 'h-5 w-5')} ${T.saveScript}
+                                </button>
+                                <button id="copy-btn" class="min-w-[130px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl font-semibold transition-all active:scale-[.99] disabled:opacity-60 disabled:cursor-not-allowed bg-white/5 hover:bg-white/10 text-white border border-white/10 shadow-sm">
+                                    ${getIcon('Copy', 'h-5 w-5')} ${T.copy}
+                                </button>
+                                <button id="pdf-btn" class="min-w-[150px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl font-semibold transition-all active:scale-[.99] disabled:opacity-60 disabled:cursor-not-allowed bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white shadow-lg shadow-fuchsia-600/20">
+                                    ${getIcon('Download', 'h-5 w-5')} ${T.downloadPdf}
+                                </button>
+                            </div>
+                            <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/5">
+                                <div class="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500" style="width: ${progress}%;"></div>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-1 overflow-hidden">
+                            <aside class="w-[280px] shrink-0 overflow-y-auto border-r border-white/10 p-3 md:p-4">
+                                <div class="flex items-center gap-3">
+                                    <div class="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/5">${getIcon('Film', 'h-5 w-5 text-indigo-300')}</div>
+                                    <h3 class="text-base font-semibold tracking-wide text-white/90">${T.shotCount}</h3>
+                                </div>
+                                <ul class="mt-3 space-y-2">
+                                    ${videoData.scenes.map((scene, index) => {
+                                        const active = activeScene === index;
+                                        return `
+                                            <li>
+                                                <button data-scene-index="${index}" class="scene-btn group flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition ${active ? 'border-indigo-500/40 bg-indigo-500/10 shadow-[inset_0_0_0_1px_rgba(255,255,255,.05)]' : 'border-white/10 bg-white/5 hover:bg-white/10'}">
+                                                    <div class="grid h-8 w-8 place-items-center rounded-xl border text-sm font-bold ${active ? 'border-indigo-500/40 bg-indigo-500/20 text-white' : 'border-white/10 bg-white/5 text-white/80'}">${index + 1}</div>
+                                                    <div class="flex min-w-0 flex-1 flex-col">
+                                                        <p class="truncate text-sm ${active ? 'text-white' : 'text-white/90'}">${scene.title}</p>
+                                                        <p class="text-xs text-white/50">${scene.timestamp}</p>
+                                                    </div>
+                                                    ${getIcon('ChevronRight', `h-4 w-4 ${active ? 'text-indigo-300' : 'text-white/40'} group-hover:translate-x-0.5 transition`)}
+                                                </button>
+                                            </li>
+                                        `;
+                                    }).join('')}
+                                </ul>
+                            </aside>
+
+                            <main class="flex-1 overflow-y-auto p-5 md:p-8">
+                                ${currentSceneData ? `
+                                <div class="space-y-6">
+                                    <div class="flex flex-wrap items-start justify-between gap-3">
+                                        <h2 class="text-2xl md:text-3xl font-bold tracking-tight text-white">${currentSceneData.title}</h2>
+                                        <span class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/80">${getIcon('Timer', 'h-3.5 w-3.5')} ${currentSceneData.timestamp}</span>
+                                    </div>
+                                    <div class="glass-card p-6">
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                            <div>
+                                                <div class="mt-6"><h3 class="text-xs font-semibold uppercase tracking-wider text-white/50 flex items-center gap-2">${getIcon('Type', 'w-4 h-4 text-indigo-300')} ${T.plot}</h3><p class="text-white/90 mt-2 leading-relaxed">${currentSceneData.plot || 'N/A'}</p></div>
+                                                <div class="mt-6"><h3 class="text-xs font-semibold uppercase tracking-wider text-white/50 flex items-center gap-2">${getIcon('Sparkles', 'w-4 h-4 text-indigo-300')} ${T.sfx}</h3><p class="text-white/90 mt-2 leading-relaxed">${currentSceneData.sfx || 'N/A'}</p></div>
+                                            </div>
+                                            <div>
+                                                <div class="mt-6"><h3 class="text-xs font-semibold uppercase tracking-wider text-white/50 flex items-center gap-2">${getIcon('Film', 'w-4 h-4 text-indigo-300')} ${T.visuals}</h3><p class="text-white/90 mt-2 leading-relaxed">${currentSceneData.visuals || 'N/A'}</p></div>
+                                                <div class="mt-6"><h3 class="text-xs font-semibold uppercase tracking-wider text-white/50 flex items-center gap-2">${getIcon('Layers', 'w-4 h-4 text-indigo-300')} ${T.dialogue}</h3><p class="text-white/90 mt-2 leading-relaxed">${currentSceneData.dialogue || 'N/A'}</p></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                ` : `<p class="text-white/70">${T.selectShot}</p>`}
+                            </main>
+                        </div>
+                    </div>
+                </div>
+            `;
+        };
+        
+        const renderLoadingView = (text) => `
+            <div class="flex flex-col items-center justify-center text-white/80">
+                ${getIcon('LoaderCircle', 'w-10 h-10 loader-spin text-indigo-400')}
+                <p class="mt-4 text-white/60">${text}</p>
+            </div>
+        `;
+        
+        // --- Event Listeners ---
+        const attachFormListeners = () => {
+            const T = getT();
+            document.getElementById('idea').addEventListener('input', e => {
+                state.prompt = e.target.value;
+                document.getElementById('char-count').textContent = `${state.prompt.length}/1500`;
+            });
+
+            ['duration', 'shotCount', 'style'].forEach(id => {
+                document.getElementById(id).addEventListener('change', e => state[id] = e.target.value);
+                document.getElementById(`custom-${id}`).addEventListener('input', e => state[`custom${id.charAt(0).toUpperCase() + id.slice(1)}`] = e.target.value);
+            });
+
+            document.getElementById('generate-btn').addEventListener('click', handleGenerateScriptClick);
+            document.getElementById('example-btn').addEventListener('click', () => {
+                state.prompt = T.examplePrompt;
+                document.getElementById('idea').value = T.examplePrompt;
+                document.getElementById('char-count').textContent = `${T.examplePrompt.length}/1500`;
+            });
+
+            document.querySelectorAll('.load-script-btn').forEach(button => {
+                button.addEventListener('click', () => {
+                    const index = button.dataset.scriptIndex;
+                    handleLoadScript(state.savedScripts[index]);
+                });
+            });
+        };
+        
+        const attachEditorListeners = () => {
+            document.getElementById('back-btn').addEventListener('click', handleBackToForm);
+            document.getElementById('copy-btn').addEventListener('click', handleCopyResults);
+            document.getElementById('pdf-btn').addEventListener('click', handleDownloadPdf);
+            document.getElementById('save-btn').addEventListener('click', handleSaveScript);
+
+            document.querySelectorAll('.scene-btn').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    state.activeScene = parseInt(e.currentTarget.dataset.sceneIndex, 10);
+                    renderApp();
+                });
+            });
+        };
+
+        // --- Logic & Handlers ---
+        const handleGenerateScriptClick = () => {
+            const T = getT();
+            if (!state.prompt.trim()) {
+                state.error = T.errorPrompt;
+                renderApp();
+                return;
+            }
+            state.error = null;
+            state.isLoadingScript = true;
+            renderApp();
+
+            const finalShotCount = state.customShotCount.trim() || state.shotCount;
+            const finalDuration = state.customDuration.trim() || state.duration;
+            const finalStyle = state.customStyle.trim() || state.style;
+            fetchVideoScript(state.prompt, finalDuration, finalStyle, finalShotCount);
+        };
+        
+        const fetchVideoScript = async (currentPrompt, currentDuration, currentStyle, currentShotCount) => {
+            const T = getT();
+            const fullPrompt = `Generate a detailed video script based on the following idea. Idea: "${currentPrompt}" Desired duration: ${currentDuration} Style: ${currentStyle} Desired number of shots: ${currentShotCount} Important instructions: 1. The description in "visuals" should be a very brief summary of the setting or character's location. For example: "Interior of a spaceship" or "Dark, misty forest". 2. The number of shots generated must be consistent with the number of shots requested. 3. Make sure the shots flow logically. 4. Only add a "dialogue" if it is strictly necessary for the narrative. This can be a character's line or a voice-over. If it is a voice-over, indicate it explicitly, for example: "(VOICEOVER) The universe is vast." If there is no dialogue, the value must be an empty string "". I need the response to be a JSON object with the following exact structure: { "title": "A creative title for the video", "scenes": [ { "scene": 1, "title": "Shot 1 Title", "timestamp": "00:00-00:05", "plot": "Description of the plot.", "visuals": "Brief summary of the set/location.", "sfx": "Description of the sound effects.", "dialogue": "Character dialogue or voice-over (only if necessary)." } ] } Ensure the JSON is valid.`;
+
+            const payload = { contents: [{ role: 'user', parts: [{ text: fullPrompt }] }], generationConfig: { responseMimeType: 'application/json' } };
+            const apiKey = ''; // Provided by the environment
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            try {
+                const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (!response.ok) throw new Error(`API Error: ${response.statusText}`);
+                const result = await response.json();
+                const jsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                const parsedData = JSON.parse(jsonText);
+                
+                state.videoData = parsedData;
+                state.activeScene = 0;
+                state.view = 'editor';
+            } catch (e) {
+                console.error('Error generating script:', e);
+                state.error = T.errorApi;
+                state.view = 'form';
+            } finally {
+                state.isLoadingScript = false;
+                renderApp();
+            }
+        };
+        
+        const handleSaveScript = async () => {
+            if (!state.db || !state.userId || !state.videoData) return;
+            state.isSaving = true;
+            updateSaveButton();
+
+            try {
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                const scriptsCollectionPath = `artifacts/${appId}/users/${state.userId}/scripts`;
+                await addDoc(collection(state.db, scriptsCollectionPath), {
+                    prompt: state.prompt,
+                    videoData: state.videoData,
+                    title: state.videoData.title,
+                    createdAt: serverTimestamp(),
+                });
+                state.isSaved = true;
+                setTimeout(() => {
+                    state.isSaved = false;
+                    updateSaveButton();
+                }, 2000);
+            } catch (e) {
+                console.error("Error saving script to Firestore:", e);
+            } finally {
+                state.isSaving = false;
+                updateSaveButton();
+            }
+        };
+
+        const handleLoadScript = (script) => {
+            state.videoData = script.videoData;
+            state.prompt = script.prompt;
+            state.activeScene = 0;
+            state.view = 'editor';
+            renderApp();
+        };
+
+        const handleBackToForm = () => {
+            state.view = 'form';
+            state.videoData = null;
+            state.prompt = '';
+            state.error = null;
+            renderApp();
+        };
+        
+        const handleCopyResults = () => {
+            if (!state.videoData) return;
+            let textToCopy = `Title: ${state.videoData.title}\n\n`;
+            state.videoData.scenes.forEach((scene, index) => {
+                textToCopy += `--- SHOT ${index + 1}: ${scene.title} (${scene.timestamp}) ---\n`;
+                textToCopy += `Plot: ${scene.plot}\n`;
+                textToCopy += `Visuals: ${scene.visuals}\n`;
+                textToCopy += `Sound Effects: ${scene.sfx}\n`;
+                if (scene.dialogue) textToCopy += `Dialogue: ${scene.dialogue}\n`;
+                textToCopy += `\n`;
+            });
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                state.isCopied = true;
+                updateCopyButton();
+                setTimeout(() => {
+                    state.isCopied = false;
+                    updateCopyButton();
+                }, 1800);
+            });
+        };
+
+        const handleDownloadPdf = () => {
+            const { jsPDF } = window.jspdf || {};
+            if (!jsPDF || !state.videoData) return;
+            
+            state.isDownloadingPdf = true;
+            updatePdfButton();
+
+            const doc = new jsPDF();
+            const { internal: { pageSize }, splitTextToSize } = doc;
+            const pageHeight = pageSize.height;
+            const pageWidth = pageSize.width;
+            const margin = 15;
+            const contentWidth = pageWidth - margin * 2;
+            let y = margin;
+
+            doc.setFontSize(20).setFont(undefined, 'bold');
+            doc.text(state.videoData.title, pageWidth / 2, y, { align: 'center' });
+            y += splitTextToSize(state.videoData.title, contentWidth).length * 10 + 10;
+
+            state.videoData.scenes.forEach((scene, index) => {
+                if (y > pageHeight - 40) { doc.addPage(); y = margin; }
+                doc.setLineWidth(0.5);
+                doc.line(margin, y - 5, pageWidth - margin, y - 5);
+                doc.setFontSize(14).setFont(undefined, 'bold');
+                const sceneTitle = `SHOT ${index + 1}: ${scene.title} (${scene.timestamp})`;
+                doc.text(sceneTitle, margin, y);
+                y += splitTextToSize(sceneTitle, contentWidth).length * 7 + 5;
+                doc.setFontSize(11).setFont(undefined, 'normal');
+                ['plot', 'visuals', 'sfx', 'dialogue'].forEach(key => {
+                    if (scene[key]) {
+                        const T = getT();
+                        const text = `${T[key]}: ${scene[key]}`;
+                        const lines = splitTextToSize(text, contentWidth - 5);
+                        if (y + lines.length * 5 > pageHeight - margin) { doc.addPage(); y = margin; }
+                        doc.text(lines, margin + 5, y);
+                        y += lines.length * 5 + 2;
+                    }
+                });
+                y += 8;
+            });
+            doc.save(`${state.videoData.title.replace(/ /g, '_')}.pdf`);
+            state.isDownloadingPdf = false;
+            updatePdfButton();
+        };
+
+        const updateCopyButton = () => {
+            const T = getT();
+            const btn = document.getElementById('copy-btn');
+            if (!btn) return;
+            if (state.isCopied) {
+                btn.innerHTML = `${getIcon('Check', 'h-5 w-5')} ${T.copied}`;
+                btn.classList.replace('bg-white/5', 'bg-emerald-500/90');
+                btn.classList.replace('hover:bg-white/10', 'hover:bg-emerald-500');
+            } else {
+                btn.innerHTML = `${getIcon('Copy', 'h-5 w-5')} ${T.copy}`;
+                btn.classList.replace('bg-emerald-500/90', 'bg-white/5');
+                btn.classList.replace('hover:bg-emerald-500', 'hover:bg-white/10');
+            }
+        };
+        
+        const updatePdfButton = () => {
+            const T = getT();
+            const btn = document.getElementById('pdf-btn');
+            if (!btn) return;
+            btn.disabled = state.isDownloadingPdf;
+            if (state.isDownloadingPdf) {
+                btn.innerHTML = `${getIcon('LoaderCircle', 'h-5 w-5 loader-spin')} ${T.generatingPdf}`;
+            } else {
+                btn.innerHTML = `${getIcon('Download', 'h-5 w-5')} ${T.downloadPdf}`;
+            }
+        };
+
+        const updateSaveButton = () => {
+            const T = getT();
+            const btn = document.getElementById('save-btn');
+            if (!btn) return;
+            btn.disabled = state.isSaving || !state.userId;
+            if (state.isSaving) {
+                btn.innerHTML = `${getIcon('LoaderCircle', 'h-5 w-5 loader-spin')} ${T.savingScript}`;
+            } else if (state.isSaved) {
+                btn.innerHTML = `${getIcon('Check', 'h-5 w-5')} ${T.saved}`;
+                btn.classList.replace('bg-white/5', 'bg-emerald-500/90');
+            } else {
+                btn.innerHTML = `${getIcon('Save', 'h-5 w-5')} ${T.saveScript}`;
+                btn.classList.replace('bg-emerald-500/90', 'bg-white/5');
+            }
+        };
+        
+        // --- Initialization ---
+        const initializeFirebase = () => {
+            try {
+                const firebaseConfigStr = typeof __firebase_config !== 'undefined' ? __firebase_config : '{}';
+                const firebaseConfig = JSON.parse(firebaseConfigStr);
+                if (Object.keys(firebaseConfig).length === 0) {
+                    console.warn("Firebase config not found.");
+                    return;
+                }
+                const app = initializeApp(firebaseConfig);
+                state.auth = getAuth(app);
+                state.db = getFirestore(app);
+                
+                onAuthStateChanged(state.auth, (user) => {
+                    if (user) {
+                        state.userId = user.uid;
+                        initializeFirestoreListener();
+                    } else {
+                        const token = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                        if (token) {
+                            signInWithCustomToken(state.auth, token).catch(e => console.error("Custom token sign-in failed:", e));
+                        } else {
+                            signInAnonymously(state.auth).catch(e => console.error("Anonymous sign-in failed:", e));
+                        }
+                    }
+                });
+            } catch (e) {
+                console.error("Failed to initialize Firebase:", e);
+            }
+        };
+
+        const initializeFirestoreListener = () => {
+            if (!state.db || !state.userId) return;
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const scriptsCollectionPath = `artifacts/${appId}/users/${state.userId}/scripts`;
+            const q = query(collection(state.db, scriptsCollectionPath));
+
+            onSnapshot(q, (querySnapshot) => {
+                const scripts = [];
+                querySnapshot.forEach((doc) => {
+                    scripts.push({ id: doc.id, ...doc.data() });
+                });
+                state.savedScripts = scripts.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
+                
+                // Only re-render if we are in the form view, to avoid disrupting the editor
+                if(state.view === 'form') {
+                    renderApp();
+                }
+            }, (err) => {
+                console.error("Error fetching scripts:", err);
+            });
+        };
+
+        // --- Start the App ---
+        document.addEventListener('DOMContentLoaded', () => {
+            renderApp();
+            initializeFirebase();
+        });
+
+    </script>
+</body>
+</html>
